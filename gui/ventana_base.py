@@ -99,6 +99,25 @@ class OsciloscopioBase(QMainWindow):
         self.todos_los_cursores = [self.cursor_t1, self.cursor_t2, self.cursor_v1, self.cursor_v2]
         
         layout_grafica.addWidget(self.plot_widget)
+
+        self.panel_mediciones = QHBoxLayout()
+        
+        estilo_medidor = """
+            QLabel { background-color: #1e1e1e; border: 1px solid #333; 
+                     border-radius: 4px; padding: 5px; font-family: monospace; font-size: 13px; }
+        """
+        
+        self.lbl_med_ch1 = QLabel("CH1: Esperando datos...")
+        self.lbl_med_ch1.setStyleSheet(estilo_medidor + "color: #00FFFF;") # Cyan
+        
+        self.lbl_med_ch2 = QLabel("CH2: Esperando datos...")
+        self.lbl_med_ch2.setStyleSheet(estilo_medidor + "color: #FF00FF;") # Magenta
+        
+        self.panel_mediciones.addWidget(self.lbl_med_ch1)
+        self.panel_mediciones.addWidget(self.lbl_med_ch2)
+        
+        layout_grafica.addLayout(self.panel_mediciones)
+
         layout_principal.addLayout(layout_grafica)
         
         # --- BARRA DE ESTADO (Feedback Pasivo UX) ---
@@ -255,17 +274,38 @@ class OsciloscopioBase(QMainWindow):
         t_vis = (t_rec - t_rec[-1]) / 1_000_000.0
 
         modo = self.lector.modo_canales
+        
+        # Función auxiliar para cálculos matemáticos rápidos en la onda actual
+        def calcular_mediciones(y):
+            if len(y) == 0: return 0, 0, 0, 0, 0
+            vmax, vmin = np.max(y), np.min(y)
+            return vmax, vmin, vmax - vmin, np.mean(y), np.sqrt(np.mean(y**2))
+
+        # Procesamiento CH1
         if modo in (0, 1):
             y1 = self.lector.extraer_ventana(self.lector.array_ch1, self.lector._ptr, self.lector._buf_lleno, n_vis)
             if self.ch1_invertido: y1 = -y1
             t_ds, y_ds = self._sub(t_vis, y1)
             self.curva_ch1.setData(t_ds, y_ds)
+            
+            # Actualizar barra de estado CH1
+            vmax, vmin, vpp, vavg, vrms = calcular_mediciones(y_ds)
+            self.lbl_med_ch1.setText(f"CH1 ► Vpp: {vpp:.2f}V | Vrms: {vrms:.2f}V | Vavg: {vavg:.2f}V | Max: {vmax:.2f}V | Min: {vmin:.2f}V")
+        else:
+            self.lbl_med_ch1.setText("CH1: Apagado")
 
+        # Procesamiento CH2
         if modo in (0, 2):
             y2 = self.lector.extraer_ventana(self.lector.array_ch2, self.lector._ptr, self.lector._buf_lleno, n_vis)
             if self.ch2_invertido: y2 = -y2
             t_ds, y_ds = self._sub(t_vis, y2)
             self.curva_ch2.setData(t_ds, y_ds)
+            
+            # Actualizar barra de estado CH2
+            vmax, vmin, vpp, vavg, vrms = calcular_mediciones(y_ds)
+            self.lbl_med_ch2.setText(f"CH2 ► Vpp: {vpp:.2f}V | Vrms: {vrms:.2f}V | Vavg: {vavg:.2f}V | Max: {vmax:.2f}V | Min: {vmin:.2f}V")
+        else:
+            self.lbl_med_ch2.setText("CH2: Apagado")
 
     def _actualizar_fft(self):
         y = self.lector.extraer_ventana(self.lector.array_fft_v, self.lector._ptr_fft, self.lector._buf_fft_lleno, MUESTRAS_FFT)

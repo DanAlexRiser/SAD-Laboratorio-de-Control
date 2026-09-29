@@ -31,6 +31,87 @@ class PanelConexion(QGroupBox):
         layout.addRow("", caja_con)
         self.setLayout(layout)
 
+class ControlPaso(QWidget):
+    """Simula una perilla de osciloscopio con botones de paso ◀ y ▶"""
+    def __init__(self, opciones, callback):
+        super().__init__()
+        self.opciones = opciones
+        self.index = 0
+        self.callback = callback
+        
+        layout = QHBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(5)
+        
+        self.btn_menos = QPushButton("◀")
+        self.btn_menos.setFixedWidth(30)
+        self.btn_menos.clicked.connect(self.disminuir)
+        
+        self.lbl_valor = QLabel(self.opciones[self.index])
+        self.lbl_valor.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_valor.setStyleSheet("background: #252526; border: 1px solid #4d4d4d; border-radius: 3px; font-weight: bold;")
+        
+        self.btn_mas = QPushButton("▶")
+        self.btn_mas.setFixedWidth(30)
+        self.btn_mas.clicked.connect(self.aumentar)
+        
+        layout.addWidget(self.btn_menos)
+        layout.addWidget(self.lbl_valor)
+        layout.addWidget(self.btn_mas)
+        self.setLayout(layout)
+
+    def disminuir(self):
+        if self.index > 0:
+            self.index -= 1
+            self.actualizar_vista()
+
+    def aumentar(self):
+        if self.index < len(self.opciones) - 1:
+            self.index += 1
+            self.actualizar_vista()
+
+    def actualizar_vista(self):
+        self.lbl_valor.setText(self.opciones[self.index])
+        self.callback(self.index)
+
+
+class PanelAjustes(QGroupBox):
+    def __init__(self, cb_rango, cb_canales, cb_tiempo, cb_inv_ch1, cb_inv_ch2):
+        super().__init__("Controles del Osciloscopio")
+        layout = QFormLayout()
+        layout.setSpacing(14)
+        
+        # --- NUEVA FORMA DE SELECCIONAR ESCALAS ---
+        self.ctrl_rango = ControlPaso([
+            "±15.3V Físicos", "±7.6V Físicos", "±3.8V Físicos"
+        ], cb_rango)
+
+        self.ctrl_tiempo = ControlPaso([
+            "10 ms/div", "20 ms/div", "50 ms/div", 
+            "100 ms/div", "200 ms/div", "500 ms/div", "1 s/div"
+        ], cb_tiempo)
+
+        self.combo_canales = QComboBox()
+        self.combo_canales.addItems([
+            "Simultáneo (Ambos)", "Solo ADS Nro 1 (CH1)", "Solo ADS Nro 2 (CH2)"
+        ])
+        self.combo_canales.currentIndexChanged.connect(cb_canales)
+
+        self.check_inv_ch1 = QCheckBox("Inv. CH1")
+        self.check_inv_ch1.stateChanged.connect(cb_inv_ch1)
+        
+        self.check_inv_ch2 = QCheckBox("Inv. CH2")
+        self.check_inv_ch2.stateChanged.connect(cb_inv_ch2)
+        
+        caja_inv = QHBoxLayout()
+        caja_inv.addWidget(self.check_inv_ch1)
+        caja_inv.addWidget(self.check_inv_ch2)
+
+        layout.addRow("Escala Vertical:", self.ctrl_rango)
+        layout.addRow("Base de Tiempo:",  self.ctrl_tiempo)
+        layout.addRow("Canales Activos:", self.combo_canales)
+        layout.addRow("Invertir Señal:",  caja_inv)
+        self.setLayout(layout)
 
 class PanelAjustes(QGroupBox):
     def __init__(self, cb_rango, cb_canales, cb_tiempo, cb_inv_ch1, cb_inv_ch2):
