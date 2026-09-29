@@ -1,6 +1,6 @@
 # gui/componentes.py
 from PyQt6.QtWidgets import (QGroupBox, QFormLayout, QComboBox, QPushButton, 
-                             QHBoxLayout, QLabel, QCheckBox, QVBoxLayout, QWidget)
+                             QHBoxLayout, QLabel, QCheckBox, QVBoxLayout, QWidget, QSizePolicy)
 from PyQt6.QtCore import Qt
 import qtawesome as qta
 
@@ -41,18 +41,19 @@ class ControlPaso(QWidget):
         
         layout = QHBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(5)
+        layout.setSpacing(4)
         
         self.btn_menos = QPushButton("◀")
-        self.btn_menos.setFixedWidth(30)
+        self.btn_menos.setFixedWidth(22) # Botón más estrecho
         self.btn_menos.clicked.connect(self.disminuir)
         
         self.lbl_valor = QLabel(self.opciones[self.index])
         self.lbl_valor.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lbl_valor.setStyleSheet("background: #252526; border: 1px solid #4d4d4d; border-radius: 3px; font-weight: bold;")
+        self.lbl_valor.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred) # Obliga a expandir el texto
+        self.lbl_valor.setStyleSheet("background: #252526; border: 1px solid #4d4d4d; border-radius: 3px; font-weight: bold; padding: 2px;")
         
         self.btn_mas = QPushButton("▶")
-        self.btn_mas.setFixedWidth(30)
+        self.btn_mas.setFixedWidth(22) # Botón más estrecho
         self.btn_mas.clicked.connect(self.aumentar)
         
         layout.addWidget(self.btn_menos)
@@ -75,7 +76,6 @@ class ControlPaso(QWidget):
         self.callback(self.index)
         
     def currentIndex(self):
-        """Método de compatibilidad para evitar errores al conectar"""
         return self.index
 
 
@@ -159,10 +159,10 @@ class PanelHerramientas(QFormLayout):
         self.btn_calibrar.clicked.connect(cb_calibrar)
 
         # --- FRECUENCÍMETRO (FFT) ---
-        self.lbl_frec = QLabel("CH1/CH2: 0.00 Hz")
+        self.lbl_frec = QLabel("CH1: 0.00 Hz | CH2: 0.00 Hz")
         self.lbl_frec.setStyleSheet("""
-            color: #ffcc00; font-size: 16px; font-weight: bold; 
-            background: #252526; padding: 10px; border-radius: 4px; border: 1px solid #333;
+            color: #ffcc00; font-size: 13px; font-weight: bold; 
+            background: #252526; padding: 8px; border-radius: 4px; border: 1px solid #333;
         """)
         self.lbl_frec.setAlignment(Qt.AlignmentFlag.AlignCenter)
 

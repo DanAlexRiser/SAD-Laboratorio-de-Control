@@ -308,10 +308,29 @@ class OsciloscopioBase(QMainWindow):
             self.lbl_med_ch2.setText("CH2: Apagado")
 
     def _actualizar_fft(self):
-        y = self.lector.extraer_ventana(self.lector.array_fft_v, self.lector._ptr_fft, self.lector._buf_fft_lleno, MUESTRAS_FFT)
-        freq_max, _ = calcular_fft(y, self.lector.tiempo_muestreo)
-        canal = "CH2" if self.lector.modo_canales == 2 else "CH1"
-        self.p_herramientas.lbl_frec.setText(f"{canal}: {freq_max:.2f} Hz")
+        modo = self.lector.modo_canales
+        dt = self.lector.tiempo_muestreo
+        texto_frec = ""
+
+        # Cálculo de frecuencia para CH1
+        if modo in (0, 1):
+            y1 = self.lector.extraer_ventana(self.lector.array_ch1, self.lector._ptr, self.lector._buf_lleno, MUESTRAS_FFT)
+            f1, _ = calcular_fft(y1, dt)
+            texto_frec += f"CH1: {f1:.2f} Hz"
+
+        # Cálculo de frecuencia para CH2
+        if modo in (0, 2):
+            y2 = self.lector.extraer_ventana(self.lector.array_ch2, self.lector._ptr, self.lector._buf_lleno, MUESTRAS_FFT)
+            f2, _ = calcular_fft(y2, dt)
+            if texto_frec:
+                texto_frec += " | "
+            texto_frec += f"CH2: {f2:.2f} Hz"
+
+        # Mostrar resultados o mensaje de apagado
+        if not texto_frec:
+            texto_frec = "FFT Apagada"
+            
+        self.p_herramientas.lbl_frec.setText(texto_frec)
 
     def closeEvent(self, event):
         self.timer.stop()
