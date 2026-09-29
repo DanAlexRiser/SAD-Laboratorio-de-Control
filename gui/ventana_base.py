@@ -125,6 +125,11 @@ class OsciloscopioBase(QMainWindow):
         self.setStatusBar(self.status_bar)
         self.status_bar.showMessage("Listo. Seleccione un puerto en la pestaña de Configuración para comenzar.", 8000)
 
+        # ---> NUEVO: Indicador permanente de Tasa de Muestreo (SPS) <---
+        self.lbl_sps = QLabel("SPS: Desconectado")
+        self.lbl_sps.setStyleSheet("color: #4da6ff; font-weight: bold; padding-right: 15px;")
+        self.status_bar.addPermanentWidget(self.lbl_sps)
+
         # Inicializar puertos al cargar
         self.actualizar_puertos()
 
@@ -144,6 +149,11 @@ class OsciloscopioBase(QMainWindow):
                 self.lector.enviar_comando(f"C:{self.p_ajustes.combo_canales.currentIndex()}\n")
                 self.lector.medir_tiempo_muestreo()
                 
+                # ---> NUEVO: Calcular y mostrar SPS al conectar <---
+                if self.lector.tiempo_muestreo > 0:
+                    sps = int(1.0 / self.lector.tiempo_muestreo)
+                    self.lbl_sps.setText(f"Tasa de Muestreo: {sps} SPS")
+                
                 self.p_conexion.btn_conectar.setText("Desconectar")
                 self.p_conexion.btn_conectar.setStyleSheet("background-color: #8B0000; color: white;")
                 self.p_conexion.combo_puertos.setEnabled(False)
@@ -156,6 +166,9 @@ class OsciloscopioBase(QMainWindow):
             self.p_conexion.btn_conectar.setStyleSheet("")
             self.p_conexion.combo_puertos.setEnabled(True)
             self.status_bar.showMessage("Equipo desconectado.", 4000)
+            
+            # ---> NUEVO: Restablecer el texto al desconectar <---
+            self.lbl_sps.setText("SPS: Desconectado")
 
     def alternar_pausa(self):
         self.pantalla_pausada = not self.pantalla_pausada
@@ -184,6 +197,14 @@ class OsciloscopioBase(QMainWindow):
     def cambiar_canales(self, i):
         self.lector.modo_canales = i
         self.lector.enviar_comando(f"C:{i}\n")
+        
+        # ---> NUEVO: Volver a medir y actualizar SPS si el equipo está conectado <---
+        if self.lector.ser and self.lector.ser.is_open:
+            self.lector.medir_tiempo_muestreo()
+            if self.lector.tiempo_muestreo > 0:
+                sps = int(1.0 / self.lector.tiempo_muestreo)
+                self.lbl_sps.setText(f"Tasa de Muestreo: {sps} SPS")
+                
         self.lector.resetear_buffers()
         if i == 1: self.curva_ch2.setData([], [])
         if i == 2: self.curva_ch1.setData([], [])
