@@ -1,0 +1,15 @@
+# Archivos de entorno y caché de Python
+__pycache__/
+*.pyc
+venv/
+env/
+
+# Archivos dinámicos del sistema SAD
+.sad_session
+*.csv
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+
+calibracion.json
