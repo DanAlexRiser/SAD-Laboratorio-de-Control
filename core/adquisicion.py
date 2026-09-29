@@ -149,7 +149,7 @@ class LectorSerial:
                             # ==========================================
                             # PRINT DE DEPURACIÓN EN EL CMD
                             # ==========================================
-                            print(f"RAW -> CH1: {raw_ch1:6d} | CH2: {raw_ch2:6d}  (t: {t_us} us)")
+                            # print(f"RAW -> CH1: {raw_ch1:6d} | CH2: {raw_ch2:6d}  (t: {t_us} us)")
                             # ==========================================
                             
                             v1 = v2 = 0.0
