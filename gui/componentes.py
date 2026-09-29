@@ -73,7 +73,13 @@ class ControlPaso(QWidget):
     def actualizar_vista(self):
         self.lbl_valor.setText(self.opciones[self.index])
         self.callback(self.index)
+        
+    def currentIndex(self):
+        """Método de compatibilidad para evitar errores al conectar"""
+        return self.index
 
+
+# Reemplaza tu clase PanelAjustes actual por esta:
 
 class PanelAjustes(QGroupBox):
     def __init__(self, cb_rango, cb_canales, cb_tiempo, cb_inv_ch1, cb_inv_ch2):
@@ -81,14 +87,17 @@ class PanelAjustes(QGroupBox):
         layout = QFormLayout()
         layout.setSpacing(14)
         
-        # --- NUEVA FORMA DE SELECCIONAR ESCALAS ---
-        self.ctrl_rango = ControlPaso([
-            "±15.3V Físicos", "±7.6V Físicos", "±3.8V Físicos"
+        # --- NUEVA FORMA DE SELECCIONAR ESCALAS CON BOTONES ---
+        # Mantenemos el nombre de la variable 'combo_rango' para no romper ventana_base.py
+        self.combo_rango = ControlPaso([
+            "±15.3V Físicos (PGA 4)", 
+            "±7.6V Físicos (PGA 8)", 
+            "±3.8V Físicos (PGA 16)"
         ], cb_rango)
 
-        self.ctrl_tiempo = ControlPaso([
-            "10 ms/div", "20 ms/div", "50 ms/div", 
-            "100 ms/div", "200 ms/div", "500 ms/div", "1 s/div"
+        self.combo_tiempo = ControlPaso([
+            "10 ms/div (0.1s)", "20 ms/div (0.2s)", "50 ms/div (0.5s)", 
+            "100 ms/div (1.0s)", "200 ms/div (2.0s)", "500 ms/div (5.0s)", "1 s/div (10s)"
         ], cb_tiempo)
 
         self.combo_canales = QComboBox()
@@ -96,53 +105,6 @@ class PanelAjustes(QGroupBox):
             "Simultáneo (Ambos)", "Solo ADS Nro 1 (CH1)", "Solo ADS Nro 2 (CH2)"
         ])
         self.combo_canales.currentIndexChanged.connect(cb_canales)
-
-        self.check_inv_ch1 = QCheckBox("Inv. CH1")
-        self.check_inv_ch1.stateChanged.connect(cb_inv_ch1)
-        
-        self.check_inv_ch2 = QCheckBox("Inv. CH2")
-        self.check_inv_ch2.stateChanged.connect(cb_inv_ch2)
-        
-        caja_inv = QHBoxLayout()
-        caja_inv.addWidget(self.check_inv_ch1)
-        caja_inv.addWidget(self.check_inv_ch2)
-
-        layout.addRow("Escala Vertical:", self.ctrl_rango)
-        layout.addRow("Base de Tiempo:",  self.ctrl_tiempo)
-        layout.addRow("Canales Activos:", self.combo_canales)
-        layout.addRow("Invertir Señal:",  caja_inv)
-        self.setLayout(layout)
-
-class PanelAjustes(QGroupBox):
-    def __init__(self, cb_rango, cb_canales, cb_tiempo, cb_inv_ch1, cb_inv_ch2):
-        super().__init__("Controles del Osciloscopio")
-        layout = QFormLayout()
-        layout.setSpacing(14)
-        
-        self.combo_rango = QComboBox()
-        self.combo_rango.addItems([
-            "±15.3V Físicos (PGA 4)",
-            "±7.6V Físicos (PGA 8)",    
-            "±3.8V Físicos (PGA 16)"
-        ])
-        self.combo_rango.setCurrentIndex(0)
-        self.combo_rango.currentIndexChanged.connect(cb_rango)
-
-        self.combo_canales = QComboBox()
-        self.combo_canales.addItems([
-            "Simultáneo (Ambos ADS)", "Solo ADS Nro 1 (CH1)", "Solo ADS Nro 2 (CH2)"
-        ])
-        self.combo_canales.currentIndexChanged.connect(cb_canales)
-
-        self.combo_tiempo = QComboBox()
-        self.combo_tiempo.addItems([
-            "10 ms / div (0.1s)",  "20 ms / div (0.2s)",
-            "50 ms / div (0.5s)",  "100 ms / div (1.0s)",
-            "200 ms / div (2.0s)", "500 ms / div (5.0s)",
-            "1 s / div (10.0s)"
-        ])
-        self.combo_tiempo.setCurrentIndex(0)
-        self.combo_tiempo.currentIndexChanged.connect(cb_tiempo)
 
         self.check_inv_ch1 = QCheckBox("Inv. CH1")
         self.check_inv_ch1.stateChanged.connect(cb_inv_ch1)
