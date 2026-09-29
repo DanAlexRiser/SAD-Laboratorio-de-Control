@@ -114,10 +114,10 @@ def elegir_version():
     app = QApplication(sys.argv)
     
     # Aplicar el tema oscuro global de qdarktheme con el color de acento
-    qdarktheme.setup_theme(
-        theme="dark",
-        custom_colors={"primary": "#2b5797"}
-    )
+    try:
+        app.setStyleSheet(qdarktheme.load_stylesheet())
+    except Exception:
+        pass
     
     msg = QMessageBox()
     msg.setWindowTitle("Selector de Perfil - SAD")
