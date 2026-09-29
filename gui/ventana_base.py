@@ -1,7 +1,7 @@
 # gui/ventana_base.py
 import pyqtgraph as pg
 from PyQt6.QtWidgets import (QMainWindow, QVBoxLayout, QWidget, QHBoxLayout, 
-                             QFileDialog, QMessageBox, QTabWidget, QStatusBar)
+                             QFileDialog, QMessageBox, QTabWidget, QStatusBar, QLabel)
 from PyQt6.QtCore import QTimer, Qt
 import csv
 import numpy as np
