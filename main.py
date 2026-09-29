@@ -6,7 +6,7 @@ import json
 import os
 import time
 from PyQt6.QtWidgets import (QApplication, QMessageBox, QDialog, QVBoxLayout, 
-                             QLabel, QLineEdit, QCheckBox, QPushButton, QHBoxLayout)
+                             QLabel, QLineEdit, QCheckBox, QPushButton, QHBoxLayout, QLabel)
 from PyQt6.QtCore import Qt
 import qdarktheme
 
