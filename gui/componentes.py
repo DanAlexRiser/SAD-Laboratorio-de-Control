@@ -84,13 +84,13 @@ class PanelAjustes(QGroupBox):
         layout = QFormLayout()
         layout.setSpacing(14)
         
-        # --- SELECTORES DE ESCALA ---
+       # --- SELECTORES DE ESCALA ---
         self.combo_rango = ControlPaso([
             "100 mV/div", "200 mV/div", "500 mV/div", 
             "1 V/div", "2 V/div", "5 V/div"
         ], cb_rango)
         self.combo_rango.index = 5  # Por defecto a 5 V/div
-        self.combo_rango.actualizar_vista()
+        self.combo_rango.lbl_valor.setText(self.combo_rango.opciones[5]) # Actualiza el texto sin disparar la gráfica
 
         self.combo_tiempo = ControlPaso([
             "10 ms/div", "20 ms/div", "50 ms/div", 
