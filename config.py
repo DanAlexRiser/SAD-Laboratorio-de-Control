@@ -18,7 +18,7 @@ MAX_PUNTOS_DISPLAY = 1200
 ESCALAS_V_DIV = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0]
 
 # 10 divisiones horizontales de extremo a extremo
-ESCALAS_T_DIV = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0]
+ESCALAS_T_DIV = [1.0, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01]
 
 # --- MAPEO DE PRECISIÓN PGA ---
 # Asocia el índice de la escala V/div con el comando G: del ESP32

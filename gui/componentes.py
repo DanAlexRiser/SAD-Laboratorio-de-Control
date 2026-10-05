@@ -1,3 +1,4 @@
+# gui/componentes.py
 from PyQt6.QtWidgets import (QGroupBox, QFormLayout, QComboBox, QPushButton, 
                              QHBoxLayout, QLabel, QCheckBox, QVBoxLayout, QWidget, 
                              QSizePolicy, QSlider)
@@ -40,20 +41,27 @@ class ControlPaso(QWidget):
         self.callback = callback
         
         layout = QHBoxLayout()
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
+        # [GEOMETRÍA] Elimina los márgenes del contenedor (izq, arriba, der, abajo)
+        layout.setContentsMargins(0, 0, 0, 0) 
+        # [GEOMETRÍA] Reduce la separación entre los botones y la etiqueta a 2 píxeles
+        layout.setSpacing(0)
         
         self.btn_menos = QPushButton("◀")
-        self.btn_menos.setFixedWidth(22)
+        # [GEOMETRÍA] Reduce el ancho del botón para ceder espacio al texto central
+        self.btn_menos.setFixedWidth(25)
         self.btn_menos.clicked.connect(self.disminuir)
         
         self.lbl_valor = QLabel(self.opciones[self.index])
         self.lbl_valor.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lbl_valor.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        self.lbl_valor.setStyleSheet("background: #252526; border: 1px solid #4d4d4d; border-radius: 3px; font-weight: bold; padding: 2px;")
+        # [GEOMETRÍA] Aumenta el ancho mínimo a 100px para garantizar que todo el texto encaje sin cortarse
+        self.lbl_valor.setMinimumWidth(50)
+        # [GEOMETRÍA] Ajusta el relleno interno (padding) y elimina márgenes externos (margin) del CSS
+        self.lbl_valor.setStyleSheet("background: #252526; border: 1px solid #4d4d4d; border-radius: 3px; font-weight: bold; padding: 2px 2px; margin: 0px 0px;")
         
         self.btn_mas = QPushButton("▶")
-        self.btn_mas.setFixedWidth(22)
+        # [GEOMETRÍA] Reduce el ancho del botón
+        self.btn_mas.setFixedWidth(25) 
         self.btn_mas.clicked.connect(self.aumentar)
         
         layout.addWidget(self.btn_menos)
@@ -82,78 +90,141 @@ class PanelAjustes(QGroupBox):
     def __init__(self, cb_rango, cb_canales, cb_tiempo, cb_inv_ch1, cb_inv_ch2):
         super().__init__("Controles del Osciloscopio")
         layout = QFormLayout()
-        layout.setSpacing(14)
-        
-       # --- SELECTORES DE ESCALA ---
+        # [GEOMETRÍA] Define la separación vertical entre cada fila del formulario a 12px
+        layout.setSpacing(12) 
+        # [GEOMETRÍA] Reduce la separación horizontal entre los nombres (ej. "Escala Vertical:") y los controles (columna derecha) a 5px
+        layout.setHorizontalSpacing(5)
+        # [GEOMETRÍA] Obliga a que todo el formulario se alinee firmemente hacia la izquierda
+        layout.setFormAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+
+        # --- SELECTORES DE ESCALA ---
         self.combo_rango = ControlPaso([
             "100 mV/div", "200 mV/div", "500 mV/div", 
             "1 V/div", "2 V/div", "5 V/div"
         ], cb_rango)
-        self.combo_rango.index = 5  # Por defecto a 5 V/div
-        self.combo_rango.lbl_valor.setText(self.combo_rango.opciones[5]) # Actualiza el texto sin disparar la gráfica
+        self.combo_rango.index = 5  
+        self.combo_rango.lbl_valor.setText(self.combo_rango.opciones[5]) 
 
         self.combo_tiempo = ControlPaso([
-            "10 ms/div", "20 ms/div", "50 ms/div", 
-            "100 ms/div", "200 ms/div", "500 ms/div", "1 s/div"
+            "1 s/div", "500 ms/div", "200 ms/div", 
+            "100 ms/div", "50 ms/div", "20 ms/div", "10 ms/div"
         ], cb_tiempo)
 
         self.combo_canales = QComboBox()
         self.combo_canales.addItems([
-            "Simultáneo (Ambos)", "Solo ADS Nro 1 (CH1)", "Solo ADS Nro 2 (CH2)"
+            "Dual", "CH1", "CH2"
         ])
+        # [GEOMETRÍA] Limita el ancho máximo del selector de canales para hacerlo más estrecho
+        self.combo_canales.setMaximumWidth(100) 
         self.combo_canales.currentIndexChanged.connect(cb_canales)
 
         # --- CONTROLES DE ZOOM Y PISTA ---
-        caja_zoom_x = QHBoxLayout()
-        self.check_zoom_x = QCheckBox("Rueda Ratón (X)")
+        
+        # Bloque Zoom Horizontal unificado
+        fila_zoom_x = QHBoxLayout()
+        fila_zoom_x.setContentsMargins(0, 0, 0, 0)
+        lbl_zoom_x = QLabel("Zoom Horizontal:")
+        lbl_zoom_x.setMinimumWidth(100) # Fija el ancho de la etiqueta
+        self.check_zoom_x = QCheckBox("Rueda Ratón")
         self.btn_reset_x = QPushButton("Reset X")
-        caja_zoom_x.addWidget(self.check_zoom_x)
-        caja_zoom_x.addWidget(self.btn_reset_x)
+        self.btn_reset_x.setFixedWidth(55)
+        
+        fila_zoom_x.addWidget(lbl_zoom_x)
+        fila_zoom_x.addWidget(self.check_zoom_x)
+        fila_zoom_x.addStretch() # Empuja el reset a la derecha
+        fila_zoom_x.addWidget(self.btn_reset_x)
 
-        caja_zoom_y = QHBoxLayout()
-        self.check_zoom_y = QCheckBox("Rueda Ratón (Y)")
+        # Bloque Zoom Vertical unificado
+        fila_zoom_y = QHBoxLayout()
+        fila_zoom_y.setContentsMargins(0, 0, 0, 0)
+        lbl_zoom_y = QLabel("Zoom Vertical:")
+        lbl_zoom_y.setMinimumWidth(100) # Mismo ancho que el de arriba para alinear
+        self.check_zoom_y = QCheckBox("Rueda Ratón")
         self.btn_reset_y = QPushButton("Reset Y")
-        caja_zoom_y.addWidget(self.check_zoom_y)
-        caja_zoom_y.addWidget(self.btn_reset_y)
+        self.btn_reset_y.setFixedWidth(55)
+        
+        fila_zoom_y.addWidget(lbl_zoom_y)
+        fila_zoom_y.addWidget(self.check_zoom_y)
+        fila_zoom_y.addStretch() 
+        fila_zoom_y.addWidget(self.btn_reset_y)
 
-        # --- DESPLAZAMIENTO Y PROMEDIO (AC) ---
+        # --- DESPLAZAMIENTO Y PROMEDIO (AC) CH1 ---
         self.check_promedio_ch1 = QCheckBox("AC (Restar Promedio) CH1")
+        self.check_offset_ch1 = QCheckBox("Habilitar Offset CH1")
+        self.check_offset_ch1.setStyleSheet("color: #4da6ff;")
         self.slider_offset_ch1 = QSlider(Qt.Orientation.Horizontal)
         self.slider_offset_ch1.setRange(-400, 400) # ±4 divisiones
         self.slider_offset_ch1.setValue(0)
-        self.check_promedio_ch1.toggled.connect(lambda c: self.slider_offset_ch1.setDisabled(c))
+        self.slider_offset_ch1.setEnabled(False) # Apagado por defecto
+        
+        # Exclusión mutua y reseteo automático CH1
+        self.check_offset_ch1.toggled.connect(self.slider_offset_ch1.setEnabled)
+        self.check_offset_ch1.toggled.connect(lambda checked: self.slider_offset_ch1.setValue(0) if not checked else None)
+        
+        self.check_promedio_ch1.toggled.connect(lambda c: self.check_offset_ch1.setChecked(False) if c else None)
+        self.check_offset_ch1.toggled.connect(lambda c: self.check_promedio_ch1.setChecked(False) if c else None)
 
+        # --- DESPLAZAMIENTO Y PROMEDIO (AC) CH2 ---
         self.check_promedio_ch2 = QCheckBox("AC (Restar Promedio) CH2")
+        self.check_offset_ch2 = QCheckBox("Habilitar Offset CH2")
+        self.check_offset_ch2.setStyleSheet("color: #4da6ff;")
         self.slider_offset_ch2 = QSlider(Qt.Orientation.Horizontal)
         self.slider_offset_ch2.setRange(-400, 400)
         self.slider_offset_ch2.setValue(0)
-        self.check_promedio_ch2.toggled.connect(lambda c: self.slider_offset_ch2.setDisabled(c))
+        self.slider_offset_ch2.setEnabled(False) # Apagado por defecto
 
-        caja_inv = QHBoxLayout()
+        # Exclusión mutua y reseteo automático CH2
+        self.check_offset_ch2.toggled.connect(self.slider_offset_ch2.setEnabled)
+        self.check_offset_ch2.toggled.connect(lambda checked: self.slider_offset_ch2.setValue(0) if not checked else None)
+        
+        self.check_promedio_ch2.toggled.connect(lambda c: self.check_offset_ch2.setChecked(False) if c else None)
+        self.check_offset_ch2.toggled.connect(lambda c: self.check_promedio_ch2.setChecked(False) if c else None)
+
+        # --- INVERTIR SEÑAL (Unificado) ---
+        fila_inv = QHBoxLayout()
+        fila_inv.setContentsMargins(0, 0, 0, 0)
+        
+        lbl_inv = QLabel("Invertir Señal:")
+        lbl_inv.setMinimumWidth(100) # El mismo ancho que las etiquetas de zoom para mantener alineación
+        
         self.check_inv_ch1 = QCheckBox("Inv. CH1")
         self.check_inv_ch1.stateChanged.connect(cb_inv_ch1)
+        
         self.check_inv_ch2 = QCheckBox("Inv. CH2")
         self.check_inv_ch2.stateChanged.connect(cb_inv_ch2)
-        caja_inv.addWidget(self.check_inv_ch1)
-        caja_inv.addWidget(self.check_inv_ch2)
+        
+        fila_inv.addWidget(lbl_inv)
+        fila_inv.addWidget(self.check_inv_ch1)
+        fila_inv.addWidget(self.check_inv_ch2)
+        fila_inv.addStretch() # Empuja los checkboxes hacia la izquierda
 
         # --- ENSAMBLAJE DEL LAYOUT ---
         layout.addRow("Escala Vertical:", self.combo_rango)
         layout.addRow("Base de Tiempo:",  self.combo_tiempo)
         layout.addRow("Canales Activos:", self.combo_canales)
-        layout.addRow("Invertir Señal:",  caja_inv)
+
+        layout.addRow(fila_inv)
         
         linea1 = QWidget(); linea1.setFixedHeight(1); linea1.setStyleSheet("background-color: #444;")
         layout.addRow(linea1)
         
-        layout.addRow("Zoom Horizontal:", caja_zoom_x)
-        layout.addRow("Zoom Vertical:", caja_zoom_y)
+        # NUEVA FORMA DE AGREGAR LAS FILAS DE ZOOM (sin etiqueta de columna)
+        layout.addRow(fila_zoom_x)
+        layout.addRow(fila_zoom_y)
         
         linea2 = QWidget(); linea2.setFixedHeight(1); linea2.setStyleSheet("background-color: #444;")
         layout.addRow(linea2)
         
-        layout.addRow(self.check_promedio_ch1, self.slider_offset_ch1)
-        layout.addRow(self.check_promedio_ch2, self.slider_offset_ch2)
+        # Bloque CH1
+        layout.addRow(self.check_promedio_ch1)
+        layout.addRow(self.check_offset_ch1, self.slider_offset_ch1)
+        
+        linea3 = QWidget(); linea3.setFixedHeight(1); linea3.setStyleSheet("background-color: #444;")
+        layout.addRow(linea3)
+        
+        # Bloque CH2
+        layout.addRow(self.check_promedio_ch2)
+        layout.addRow(self.check_offset_ch2, self.slider_offset_ch2)
 
         self.setLayout(layout)
 

@@ -12,6 +12,32 @@ from core.matematicas import calcular_fft
 from gui.componentes import PanelConexion, PanelAjustes, PanelHerramientas
 from gui.ventana_calibracion import VentanaCalibracion
 
+class ViewBoxCentro(pg.ViewBox):
+    """Fuerza el zoom de la rueda del ratón hacia el centro absoluto de la gráfica,
+       ignorando la posición del puntero para evitar desplazamientos (paneo)."""
+    def wheelEvent(self, ev, axis=None):
+        # Solución para PyQt6: Usar ev.delta() y ev.accept() directamente
+        try:
+            # Algunas versiones de pyqtgraph mapean delta directamente al evento
+            delta = ev.delta()
+        except AttributeError:
+            # Fallback seguro por si cambia el enrutamiento del evento
+            delta = 0 
+            
+        if delta == 0:
+            return
+        
+        # Factor de escala estándar (sensibilidad del zoom)
+        factor = 1.02 ** (-delta / 120.0)
+        
+        # Respeta los permisos activados por tus checkboxes de interfaz (X o Y)
+        sx = factor if self.state['mouseEnabled'][0] else 1.0
+        sy = factor if self.state['mouseEnabled'][1] else 1.0
+        
+        # Ejecutar el zoom anclado estrictamente al centro geométrico de la vista actual
+        self.scaleBy(x=sx, y=sy, center=self.viewRect().center())
+        ev.accept()
+
 class OsciloscopioBase(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -71,7 +97,8 @@ class OsciloscopioBase(QMainWindow):
 
         # --- ÁREA DE LA GRÁFICA ---
         layout_grafica = QVBoxLayout()
-        self.plot_widget = pg.PlotWidget()
+        # ---> NUEVO: Instanciar PlotWidget inyectándole el ViewBox centrado <---
+        self.plot_widget = pg.PlotWidget(viewBox=ViewBoxCentro())
         self.plot_widget.setLabel('bottom', 'Tiempo', units='s')
         self.plot_widget.setLabel('left',   'Voltaje', units='V')
         self.plot_widget.showGrid(x=True, y=True, alpha=0.3)
@@ -199,7 +226,7 @@ class OsciloscopioBase(QMainWindow):
         # Limits: Máximo de arrastre es v_max. Máximo zoom in es el 80% (equivalente al 125% max).
         self.plot_widget.getViewBox().setLimits(
             yMin=-v_max, yMax=v_max, 
-            minYRange=rango_total * 0.8, maxYRange=rango_total
+            minYRange=rango_total * 0.5, maxYRange=rango_total
         )
         self.plot_widget.setYRange(-v_max, v_max, padding=0)
         
@@ -217,7 +244,7 @@ class OsciloscopioBase(QMainWindow):
         # Limits: Máximo zoom in es el 80%.
         self.plot_widget.getViewBox().setLimits(
             xMin=-t_max, xMax=0, 
-            minXRange=t_max * 0.8, maxXRange=t_max
+            minXRange=t_max * 0.5, maxXRange=t_max
         )
         self.plot_widget.setXRange(-t_max, 0, padding=0)
         self.status_bar.showMessage(f"Base de tiempo configurada a {t_div} s/div", 3000)
@@ -332,40 +359,46 @@ class OsciloscopioBase(QMainWindow):
             vmax, vmin = np.max(y), np.min(y)
             return vmax, vmin, vmax - vmin, np.mean(y), np.sqrt(np.mean(y**2))
 
+        # --- PROCESAMIENTO CH1 ---
         if modo in (0, 1):
             y1 = self.lector.extraer_ventana(self.lector.array_ch1, self.lector._ptr, self.lector._buf_lleno, n_vis)
             if self.ch1_invertido: y1 = -y1
             t_ds, y_ds = self._sub(t_vis, y1)
             
-            # Aplicar exclusión mutua: Promedio vs Offset Manual
+            # NUEVO: Lógica condicional estricta
             if self.p_ajustes.check_promedio_ch1.isChecked():
-                y_ds = y_ds - np.mean(y_ds)
-            else:
+                y_ds_procesado = y_ds - np.mean(y_ds) # AC activo
+            elif self.p_ajustes.check_offset_ch1.isChecked():
                 offset_divs = self.p_ajustes.slider_offset_ch1.value() / 100.0
-                y_ds = y_ds + (offset_divs * v_div_actual)
+                y_ds_procesado = y_ds + (offset_divs * v_div_actual) # Offset manual activo
+            else:
+                y_ds_procesado = y_ds # Ninguno activo, onda original pura
                 
-            self.curva_ch1.setData(t_ds, y_ds)
+            self.curva_ch1.setData(t_ds, y_ds_procesado)
             
-            vmax, vmin, vpp, vavg, vrms = calcular_mediciones(y_ds)
+            vmax, vmin, vpp, vavg, vrms = calcular_mediciones(y_ds_procesado)
             self.lbl_med_ch1.setText(f"CH1 ► Vpp: {vpp:.2f}V | Vrms: {vrms:.2f}V | Vavg: {vavg:.2f}V | Max: {vmax:.2f}V | Min: {vmin:.2f}V")
         else:
             self.lbl_med_ch1.setText("CH1: Apagado")
 
+        # --- PROCESAMIENTO CH2 ---
         if modo in (0, 2):
             y2 = self.lector.extraer_ventana(self.lector.array_ch2, self.lector._ptr, self.lector._buf_lleno, n_vis)
             if self.ch2_invertido: y2 = -y2
             t_ds, y_ds = self._sub(t_vis, y2)
             
-            # Aplicar exclusión mutua: Promedio vs Offset Manual
+            # NUEVO: Lógica condicional estricta
             if self.p_ajustes.check_promedio_ch2.isChecked():
-                y_ds = y_ds - np.mean(y_ds)
-            else:
+                y_ds_procesado = y_ds - np.mean(y_ds) # AC activo
+            elif self.p_ajustes.check_offset_ch2.isChecked():
                 offset_divs = self.p_ajustes.slider_offset_ch2.value() / 100.0
-                y_ds = y_ds + (offset_divs * v_div_actual)
+                y_ds_procesado = y_ds + (offset_divs * v_div_actual) # Offset manual activo
+            else:
+                y_ds_procesado = y_ds # Ninguno activo, onda original pura
                 
-            self.curva_ch2.setData(t_ds, y_ds)
+            self.curva_ch2.setData(t_ds, y_ds_procesado)
             
-            vmax, vmin, vpp, vavg, vrms = calcular_mediciones(y_ds)
+            vmax, vmin, vpp, vavg, vrms = calcular_mediciones(y_ds_procesado)
             self.lbl_med_ch2.setText(f"CH2 ► Vpp: {vpp:.2f}V | Vrms: {vrms:.2f}V | Vavg: {vavg:.2f}V | Max: {vmax:.2f}V | Min: {vmin:.2f}V")
         else:
             self.lbl_med_ch2.setText("CH2: Apagado")
