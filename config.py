@@ -15,7 +15,7 @@ MAX_PUNTOS_DISPLAY = 1200
 
 # --- ESCALAS ESTÁNDAR DEL OSCILOSCOPIO ---
 # 8 divisiones verticales (4 arriba, 4 abajo)
-ESCALAS_V_DIV = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0]
+ESCALAS_V_DIV = [0.1, 0.2, 0.5, 1.0, 2.0, 4.0]
 
 # 10 divisiones horizontales de extremo a extremo
 ESCALAS_T_DIV = [1.0, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01]

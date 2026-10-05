@@ -99,6 +99,11 @@ class OsciloscopioBase(QMainWindow):
         layout_grafica = QVBoxLayout()
         # ---> NUEVO: Instanciar PlotWidget inyectándole el ViewBox centrado <---
         self.plot_widget = pg.PlotWidget(viewBox=ViewBoxCentro())
+        # ---> NUEVO: Ajustar los márgenes internos del PlotItem <---
+        # El orden es (izquierda, arriba, derecha, abajo). 
+        # Aumentamos el último valor para obligar a la etiqueta inferior a subir.
+        plot_item = self.plot_widget.getPlotItem()
+        plot_item.layout.setContentsMargins(10, 10, 10, 25)
         self.plot_widget.setLabel('bottom', 'Tiempo', units='s')
         self.plot_widget.setLabel('left',   'Voltaje', units='V')
         self.plot_widget.showGrid(x=True, y=True, alpha=0.3)
@@ -186,7 +191,7 @@ class OsciloscopioBase(QMainWindow):
                 
                 if self.lector.tiempo_muestreo > 0:
                     sps = int(1.0 / self.lector.tiempo_muestreo)
-                    self.lbl_sps.setText(f"Tasa de Muestreo: {sps} SPS")
+                    self.lbl_sps.setText(f"Tasa de Muestreo: {sps} SPS - Frecuencia Máxima de Adquisición: {sps/20:.1f} Hz")
                 
                 self.p_conexion.btn_conectar.setText("Desconectar")
                 self.p_conexion.btn_conectar.setStyleSheet("background-color: #8B0000; color: white;")
@@ -257,7 +262,7 @@ class OsciloscopioBase(QMainWindow):
             self.lector.medir_tiempo_muestreo()
             if self.lector.tiempo_muestreo > 0:
                 sps = int(1.0 / self.lector.tiempo_muestreo)
-                self.lbl_sps.setText(f"Tasa de Muestreo: {sps} SPS")
+                self.lbl_sps.setText(f"Tasa de Muestreo: {sps} SPS - Frecuencia Máxima de Adquisición: {sps/20:.1f} Hz")
                 
         self.lector.resetear_buffers()
         if i == 1: self.curva_ch2.setData([], [])
