@@ -1,10 +1,10 @@
-# gui/ventana_base.py
 import pyqtgraph as pg
 from PyQt6.QtWidgets import (QMainWindow, QVBoxLayout, QWidget, QHBoxLayout, 
                              QFileDialog, QMessageBox, QTabWidget, QStatusBar, QLabel)
 from PyQt6.QtCore import QTimer, Qt
 import csv
 import numpy as np
+import qtawesome as qta
 
 from config import *
 from core.adquisicion import LectorSerial
@@ -20,7 +20,6 @@ class OsciloscopioBase(QMainWindow):
         
         self.lector = LectorSerial()
         self.pantalla_pausada = False
-        self.tiempo_pantalla_actual = 0.1
         self.ch1_invertido = False
         self.ch2_invertido = False
         
@@ -38,15 +37,13 @@ class OsciloscopioBase(QMainWindow):
         widget_central = QWidget()
         self.setCentralWidget(widget_central)
         
-        # Usamos un layout horizontal: Izquierda (Pestañas) | Derecha (Gráfica)
         layout_principal = QHBoxLayout(widget_central)
         layout_principal.setContentsMargins(10, 10, 10, 10)
 
-        # --- PANEL LATERAL CON PESTAÑAS (Mejora UX) ---
+        # --- PANEL LATERAL CON PESTAÑAS ---
         self.tabs_lateral = QTabWidget()
         self.tabs_lateral.setFixedWidth(320)
         
-        # Pestaña 1: Configuración
         tab_config = QWidget()
         layout_config = QVBoxLayout(tab_config)
         self.p_conexion = PanelConexion(self.conectar_desconectar, self.actualizar_puertos)
@@ -57,13 +54,11 @@ class OsciloscopioBase(QMainWindow):
         layout_config.addWidget(self.p_ajustes)
         layout_config.addStretch()
         
-        # Pestaña 2: Herramientas y Análisis
         tab_herramientas = QWidget()
         layout_herr = QVBoxLayout(tab_herramientas)
         self.p_herramientas = PanelHerramientas(self.alternar_pausa, self.cambiar_modo_cursores, 
                                                 self.alternar_grabacion, self.abrir_ventana_calibracion)
         
-        # Como PanelHerramientas hereda de QFormLayout, lo envolvemos en un QWidget
         widget_form_herr = QWidget()
         widget_form_herr.setLayout(self.p_herramientas)
         layout_herr.addWidget(widget_form_herr)
@@ -80,14 +75,14 @@ class OsciloscopioBase(QMainWindow):
         self.plot_widget.setLabel('bottom', 'Tiempo', units='s')
         self.plot_widget.setLabel('left',   'Voltaje', units='V')
         self.plot_widget.showGrid(x=True, y=True, alpha=0.3)
-        self.plot_widget.setYRange(-15.36, 15.36)
-        self.plot_widget.setXRange(-self.tiempo_pantalla_actual, 0, padding=0)
-        self.plot_widget.setLimits(xMin=-self.tiempo_pantalla_actual, xMax=0)
+        
+        # Apagamos el zoom directo por defecto
+        self.plot_widget.setMouseEnabled(x=False, y=False)
+        self.plot_widget.getPlotItem().setMenuEnabled(False)
 
         self.curva_ch1 = self.plot_widget.plot(pen=pg.mkPen('#00FFFF', width=2), name="CH1", clipToView=True, skipFiniteCheck=True)
         self.curva_ch2 = self.plot_widget.plot(pen=pg.mkPen('#FF00FF', width=2), name="CH2", clipToView=True, skipFiniteCheck=True)
 
-        # Configuración de Cursores
         self.cursor_t1 = pg.InfiniteLine(angle=90, movable=True, pen=pg.mkPen('#FFFF00', width=1.5, style=Qt.PenStyle.DashLine))
         self.cursor_t2 = pg.InfiniteLine(angle=90, movable=True, pen=pg.mkPen('#FFA500', width=1.5, style=Qt.PenStyle.DashLine))
         self.cursor_v1 = pg.InfiniteLine(angle=0,  movable=True, pen=pg.mkPen('#00FF00', width=1.5, style=Qt.PenStyle.DashLine))
@@ -100,41 +95,53 @@ class OsciloscopioBase(QMainWindow):
         
         layout_grafica.addWidget(self.plot_widget)
 
+        # --- BARRA DE MEDICIONES ---
         self.panel_mediciones = QHBoxLayout()
-        
         estilo_medidor = """
             QLabel { background-color: #1e1e1e; border: 1px solid #333; 
                      border-radius: 4px; padding: 5px; font-family: monospace; font-size: 13px; }
         """
         
         self.lbl_med_ch1 = QLabel("CH1: Esperando datos...")
-        self.lbl_med_ch1.setStyleSheet(estilo_medidor + "color: #00FFFF;") # Cyan
+        self.lbl_med_ch1.setStyleSheet(estilo_medidor + "color: #00FFFF;")
         
         self.lbl_med_ch2 = QLabel("CH2: Esperando datos...")
-        self.lbl_med_ch2.setStyleSheet(estilo_medidor + "color: #FF00FF;") # Magenta
+        self.lbl_med_ch2.setStyleSheet(estilo_medidor + "color: #FF00FF;")
         
         self.panel_mediciones.addWidget(self.lbl_med_ch1)
         self.panel_mediciones.addWidget(self.lbl_med_ch2)
         
         layout_grafica.addLayout(self.panel_mediciones)
-
         layout_principal.addLayout(layout_grafica)
         
-        # --- BARRA DE ESTADO (Feedback Pasivo UX) ---
+        # --- BARRA DE ESTADO ---
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
         self.status_bar.showMessage("Listo. Seleccione un puerto en la pestaña de Configuración para comenzar.", 8000)
 
-        # ---> NUEVO: Indicador permanente de Tasa de Muestreo (SPS) <---
         self.lbl_sps = QLabel("SPS: Desconectado")
         self.lbl_sps.setStyleSheet("color: #4da6ff; font-weight: bold; padding-right: 15px;")
         self.status_bar.addPermanentWidget(self.lbl_sps)
 
-        # Inicializar puertos al cargar
+        # Inicialización de conexiones de Zoom
+        self.p_ajustes.check_zoom_x.toggled.connect(self.actualizar_permisos_raton)
+        self.p_ajustes.check_zoom_y.toggled.connect(self.actualizar_permisos_raton)
+        self.p_ajustes.btn_reset_x.clicked.connect(lambda: self.cambiar_tiempo(self.p_ajustes.combo_tiempo.currentIndex()))
+        self.p_ajustes.btn_reset_y.clicked.connect(lambda: self.cambiar_rango(self.p_ajustes.combo_rango.currentIndex()))
+
         self.actualizar_puertos()
+        
+        # Forzar valores por defecto al cargar gráfica
+        self.cambiar_tiempo(self.p_ajustes.combo_tiempo.currentIndex())
+        self.cambiar_rango(self.p_ajustes.combo_rango.currentIndex())
 
     # --- MÉTODOS DE UI A CORE ---
-    
+
+    def actualizar_permisos_raton(self):
+        zx = self.p_ajustes.check_zoom_x.isChecked()
+        zy = self.p_ajustes.check_zoom_y.isChecked()
+        self.plot_widget.setMouseEnabled(x=zx, y=zy)
+
     def actualizar_puertos(self):
         self.p_conexion.combo_puertos.clear()
         puertos = self.lector.obtener_puertos()
@@ -145,11 +152,11 @@ class OsciloscopioBase(QMainWindow):
         if self.lector.ser is None or not self.lector.ser.is_open:
             puerto = self.p_conexion.combo_puertos.currentText()
             if self.lector.conectar(puerto):
-                self.lector.enviar_comando(f"G:{self.p_ajustes.combo_rango.currentIndex()}\n")
+                comando_pga = MAPA_PGA[self.p_ajustes.combo_rango.currentIndex()]
+                self.lector.enviar_comando(f"G:{comando_pga}\n")
                 self.lector.enviar_comando(f"C:{self.p_ajustes.combo_canales.currentIndex()}\n")
                 self.lector.medir_tiempo_muestreo()
                 
-                # ---> NUEVO: Calcular y mostrar SPS al conectar <---
                 if self.lector.tiempo_muestreo > 0:
                     sps = int(1.0 / self.lector.tiempo_muestreo)
                     self.lbl_sps.setText(f"Tasa de Muestreo: {sps} SPS")
@@ -166,39 +173,59 @@ class OsciloscopioBase(QMainWindow):
             self.p_conexion.btn_conectar.setStyleSheet("")
             self.p_conexion.combo_puertos.setEnabled(True)
             self.status_bar.showMessage("Equipo desconectado.", 4000)
-            
-            # ---> NUEVO: Restablecer el texto al desconectar <---
             self.lbl_sps.setText("SPS: Desconectado")
 
     def alternar_pausa(self):
         self.pantalla_pausada = not self.pantalla_pausada
         if self.pantalla_pausada:
             self.p_herramientas.btn_pausa.setText("Reanudar Pantalla")
+            self.p_herramientas.btn_pausa.setIcon(qta.icon('fa5s.play', color='black'))
             self.p_herramientas.btn_pausa.setStyleSheet("background-color: #DAA520; color: black;")
             self.status_bar.showMessage("Pantalla pausada.", 3000)
         else:
             self.p_herramientas.btn_pausa.setText("Pausar Pantalla")
+            self.p_herramientas.btn_pausa.setIcon(qta.icon('fa5s.pause', color='white'))
             self.p_herramientas.btn_pausa.setStyleSheet("")
             self.status_bar.showMessage("Pantalla reanudada.", 3000)
 
     def alternar_inversion_ch1(self, s): self.ch1_invertido = (s == Qt.CheckState.Checked.value)
     def alternar_inversion_ch2(self, s): self.ch2_invertido = (s == Qt.CheckState.Checked.value)
 
-    def cambiar_rango(self, i):
-        self.lector.enviar_comando(f"G:{i}\n")
-        self.plot_widget.setYRange(*(-LIMITES_ESCALA[i], LIMITES_ESCALA[i]))
-        self.status_bar.showMessage(f"Escala vertical actualizada a rango {i+1}.", 3000)
+    def cambiar_rango(self, index):
+        v_div = ESCALAS_V_DIV[index]
+        v_max = v_div * 4.0 # 8 divisiones totales (4 arriba, 4 abajo)
+        rango_total = v_max * 2.0
+        
+        # Limits: Máximo de arrastre es v_max. Máximo zoom in es el 80% (equivalente al 125% max).
+        self.plot_widget.getViewBox().setLimits(
+            yMin=-v_max, yMax=v_max, 
+            minYRange=rango_total * 0.8, maxYRange=rango_total
+        )
+        self.plot_widget.setYRange(-v_max, v_max, padding=0)
+        
+        if self.lector.ser and self.lector.ser.is_open:
+            comando_pga = MAPA_PGA[index]
+            self.lector.enviar_comando(f"G:{comando_pga}\n")
+            
+        self.status_bar.showMessage(f"Escala vertical configurada a {v_div} V/div", 3000)
 
-    def cambiar_tiempo(self, i):
-        self.tiempo_pantalla_actual = TIEMPOS_PANTALLA[i]
-        self.plot_widget.setLimits(xMin=-self.tiempo_pantalla_actual, xMax=0)
-        self.plot_widget.setXRange(-self.tiempo_pantalla_actual, 0, padding=0)
+    def cambiar_tiempo(self, index):
+        t_div = ESCALAS_T_DIV[index]
+        t_max = t_div * 10.0 # 10 divisiones de pantalla
+        self.tiempo_pantalla_actual = t_max
+        
+        # Limits: Máximo zoom in es el 80%.
+        self.plot_widget.getViewBox().setLimits(
+            xMin=-t_max, xMax=0, 
+            minXRange=t_max * 0.8, maxXRange=t_max
+        )
+        self.plot_widget.setXRange(-t_max, 0, padding=0)
+        self.status_bar.showMessage(f"Base de tiempo configurada a {t_div} s/div", 3000)
 
     def cambiar_canales(self, i):
         self.lector.modo_canales = i
         self.lector.enviar_comando(f"C:{i}\n")
         
-        # ---> NUEVO: Volver a medir y actualizar SPS si el equipo está conectado <---
         if self.lector.ser and self.lector.ser.is_open:
             self.lector.medir_tiempo_muestreo()
             if self.lector.tiempo_muestreo > 0:
@@ -214,11 +241,13 @@ class OsciloscopioBase(QMainWindow):
             self.lector.datos_grabados = []
             self.lector.grabando = True
             self.p_herramientas.btn_grabar.setText("Detener Grabación")
+            self.p_herramientas.btn_grabar.setIcon(qta.icon('fa5s.stop', color='white'))
             self.p_herramientas.btn_grabar.setStyleSheet("background-color: #8B0000; color: white;")
             self.status_bar.showMessage("Grabación iniciada. Recolectando datos...", 5000)
         else:
             self.lector.grabando = False
             self.p_herramientas.btn_grabar.setText("Iniciar Grabación")
+            self.p_herramientas.btn_grabar.setIcon(qta.icon('fa5s.circle', color='#ff4d4d'))
             self.p_herramientas.btn_grabar.setStyleSheet("")
             
             ruta, _ = QFileDialog.getSaveFileName(self, "Guardar Grabación", "", "CSV (*.csv)")
@@ -295,34 +324,47 @@ class OsciloscopioBase(QMainWindow):
         t_vis = (t_rec - t_rec[-1]) / 1_000_000.0
 
         modo = self.lector.modo_canales
+        idx_v = self.p_ajustes.combo_rango.currentIndex()
+        v_div_actual = ESCALAS_V_DIV[idx_v]
         
-        # Función auxiliar para cálculos matemáticos rápidos en la onda actual
         def calcular_mediciones(y):
             if len(y) == 0: return 0, 0, 0, 0, 0
             vmax, vmin = np.max(y), np.min(y)
             return vmax, vmin, vmax - vmin, np.mean(y), np.sqrt(np.mean(y**2))
 
-        # Procesamiento CH1
         if modo in (0, 1):
             y1 = self.lector.extraer_ventana(self.lector.array_ch1, self.lector._ptr, self.lector._buf_lleno, n_vis)
             if self.ch1_invertido: y1 = -y1
             t_ds, y_ds = self._sub(t_vis, y1)
+            
+            # Aplicar exclusión mutua: Promedio vs Offset Manual
+            if self.p_ajustes.check_promedio_ch1.isChecked():
+                y_ds = y_ds - np.mean(y_ds)
+            else:
+                offset_divs = self.p_ajustes.slider_offset_ch1.value() / 100.0
+                y_ds = y_ds + (offset_divs * v_div_actual)
+                
             self.curva_ch1.setData(t_ds, y_ds)
             
-            # Actualizar barra de estado CH1
             vmax, vmin, vpp, vavg, vrms = calcular_mediciones(y_ds)
             self.lbl_med_ch1.setText(f"CH1 ► Vpp: {vpp:.2f}V | Vrms: {vrms:.2f}V | Vavg: {vavg:.2f}V | Max: {vmax:.2f}V | Min: {vmin:.2f}V")
         else:
             self.lbl_med_ch1.setText("CH1: Apagado")
 
-        # Procesamiento CH2
         if modo in (0, 2):
             y2 = self.lector.extraer_ventana(self.lector.array_ch2, self.lector._ptr, self.lector._buf_lleno, n_vis)
             if self.ch2_invertido: y2 = -y2
             t_ds, y_ds = self._sub(t_vis, y2)
+            
+            # Aplicar exclusión mutua: Promedio vs Offset Manual
+            if self.p_ajustes.check_promedio_ch2.isChecked():
+                y_ds = y_ds - np.mean(y_ds)
+            else:
+                offset_divs = self.p_ajustes.slider_offset_ch2.value() / 100.0
+                y_ds = y_ds + (offset_divs * v_div_actual)
+                
             self.curva_ch2.setData(t_ds, y_ds)
             
-            # Actualizar barra de estado CH2
             vmax, vmin, vpp, vavg, vrms = calcular_mediciones(y_ds)
             self.lbl_med_ch2.setText(f"CH2 ► Vpp: {vpp:.2f}V | Vrms: {vrms:.2f}V | Vavg: {vavg:.2f}V | Max: {vmax:.2f}V | Min: {vmin:.2f}V")
         else:
@@ -333,13 +375,11 @@ class OsciloscopioBase(QMainWindow):
         dt = self.lector.tiempo_muestreo
         texto_frec = ""
 
-        # Cálculo de frecuencia para CH1
         if modo in (0, 1):
             y1 = self.lector.extraer_ventana(self.lector.array_ch1, self.lector._ptr, self.lector._buf_lleno, MUESTRAS_FFT)
             f1, _ = calcular_fft(y1, dt)
             texto_frec += f"CH1: {f1:.2f} Hz"
 
-        # Cálculo de frecuencia para CH2
         if modo in (0, 2):
             y2 = self.lector.extraer_ventana(self.lector.array_ch2, self.lector._ptr, self.lector._buf_lleno, MUESTRAS_FFT)
             f2, _ = calcular_fft(y2, dt)
@@ -347,7 +387,6 @@ class OsciloscopioBase(QMainWindow):
                 texto_frec += " | "
             texto_frec += f"CH2: {f2:.2f} Hz"
 
-        # Mostrar resultados o mensaje de apagado
         if not texto_frec:
             texto_frec = "FFT Apagada"
             
