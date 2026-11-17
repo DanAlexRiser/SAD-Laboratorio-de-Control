@@ -32,7 +32,7 @@ class ViewBoxCentro(pg.ViewBox):
 class OsciloscopioBase(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("SAD - Osciloscopio Base (Estudiante)")
+        self.setWindowTitle("ControlDAQ C3 - Sistema de Adquisición de Datos")
         self.resize(1150, 750)
         
         self.lector = LectorSerial()
@@ -151,7 +151,7 @@ class OsciloscopioBase(QMainWindow):
         # --- BARRA DE ESTADO ---
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
-        self.status_bar.showMessage("Listo. Seleccione un puerto en la pestaña de Configuración para comenzar.", 8000)
+        self.status_bar.showMessage("Bienvenido a ControlDAQ C3. Seleccione un puerto COM para comenzar.", 8000)
 
         self.lbl_sps = QLabel("SPS: Desconectado")
         self.lbl_sps.setStyleSheet("color: #4da6ff; font-weight: bold; padding-right: 15px;")
@@ -342,63 +342,88 @@ class OsciloscopioBase(QMainWindow):
         self.actualizar_text_cursores()
 
     def actualizar_text_cursores(self):
-        idx = self.p_ajustes.combo_cursores.currentIndex()
-        lbl = self.p_ajustes.lbl_cursores
+        idx = self.p_herramientas.combo_cursores.currentIndex()
+        lbl = self.p_herramientas.lbl_cursores
         
+        # --- Obtención de las escalas V/div activas ---
+        # Se extrae el valor actual seleccionado en los QComboBox individuales de cada canal
+        idx_v_ch1 = self.p_ajustes.combo_rango_ch1.currentIndex()
+        idx_v_ch2 = self.p_ajustes.combo_rango_ch2.currentIndex()
+        v_div_ch1 = ESCALAS_V_DIV[idx_v_ch1]
+        v_div_ch2 = ESCALAS_V_DIV[idx_v_ch2]
+
         # Función auxiliar para interpolar el valor del voltaje de una curva en un tiempo "t"
-        def leer_voltaje(curva, t_buscar):
+        def leer_voltaje(curva, t_buscar, v_div_canal):
             x, y = curva.getData()
             if x is None or len(x) == 0: return 0.0
-            # Evita extrapolar
-            if t_buscar <= x[0]: return y[0]
-            if t_buscar >= x[-1]: return y[-1]
             
-            # Encuentra el índice más cercano al tiempo solicitado
-            idx_cer = np.searchsorted(x, t_buscar)
-            return y[idx_cer]
+            # Evita extrapolar
+            if t_buscar <= x[0]: 
+                val_crudo = y[0]
+            elif t_buscar >= x[-1]: 
+                val_crudo = y[-1]
+            else:
+                # Encuentra el índice más cercano al tiempo solicitado
+                idx_cer = np.searchsorted(x, t_buscar)
+                val_crudo = y[idx_cer]
+                
+            # Devuelve el valor crudo en pantalla como Voltaje (Asumiendo que los datos ya 
+            # fueron escalados en _tick, retornamos el valor interpolado directamente)
+            return val_crudo
 
+        # --- Lógica de renderizado según el modo del cursor ---
         if idx == 1: 
             t1 = self.cursor_t1.value()
-            lbl.setText(f"T: {t1:.4f} s | V_CH1: {leer_voltaje(self.curva_ch1, t1):.2f} V | V_CH2: {leer_voltaje(self.curva_ch2, t1):.2f} V")
+            lbl.setText(f"T: {t1:.4f} s | V_CH1: {leer_voltaje(self.curva_ch1, t1, v_div_ch1):.2f} V | V_CH2: {leer_voltaje(self.curva_ch2, t1, v_div_ch2):.2f} V")
             
-        elif idx == 2: 
-            lbl.setText(f"V (Linea 1): {self.cursor_v1.value():.2f} V")
+        elif idx == 2:
+            # Multiplicamos el valor (Y) relativo a la cuadrícula por la escala V/div de cada canal
+            v1_ch1_escalado = self.cursor_v1.value() * v_div_ch1
+            v1_ch2_escalado = self.cursor_v1.value() * v_div_ch2
+            lbl.setText(f"V (Linea 1) ► CH1: {v1_ch1_escalado:.2f} V | CH2: {v1_ch2_escalado:.2f} V")
             
         elif idx == 3:
             t1, t2 = self.cursor_t1.value(), self.cursor_t2.value()
             dt = abs(t2 - t1)
             freq = f"{1/dt:.1f} Hz" if dt > 0 else "—"
             
-            # Leer voltajes para el tiempo 1
-            v1_ch1 = leer_voltaje(self.curva_ch1, t1)
-            v1_ch2 = leer_voltaje(self.curva_ch2, t1)
+            v1_ch1 = leer_voltaje(self.curva_ch1, t1, v_div_ch1)
+            v1_ch2 = leer_voltaje(self.curva_ch2, t1, v_div_ch2)
+            v2_ch1 = leer_voltaje(self.curva_ch1, t2, v_div_ch1)
+            v2_ch2 = leer_voltaje(self.curva_ch2, t2, v_div_ch2)
             
-            # Leer voltajes para el tiempo 2
-            v2_ch1 = leer_voltaje(self.curva_ch1, t2)
-            v2_ch2 = leer_voltaje(self.curva_ch2, t2)
-            
-            # Mostrar los deltas
             dv_ch1 = abs(v2_ch1 - v1_ch1)
             dv_ch2 = abs(v2_ch2 - v1_ch2)
-            
             lbl.setText(f"\u0394T: {dt:.4f}s ({freq}) | \u0394V_CH1: {dv_ch1:.2f}V | \u0394V_CH2: {dv_ch2:.2f}V")
             
         elif idx == 4:
-            v1, v2 = self.cursor_v1.value(), self.cursor_v2.value()
-            lbl.setText(f"L1: {v1:.2f} V | L2: {v2:.2f} V | \u0394V: {abs(v2-v1):.2f} V")
+            # Calculamos las magnitudes escaladas de ambas líneas para ambos canales
+            v1_ch1_esc = self.cursor_v1.value() * v_div_ch1
+            v2_ch1_esc = self.cursor_v2.value() * v_div_ch1
+            
+            v1_ch2_esc = self.cursor_v1.value() * v_div_ch2
+            v2_ch2_esc = self.cursor_v2.value() * v_div_ch2
+            
+            lbl.setText(f"\u0394V ► CH1: {abs(v2_ch1_esc-v1_ch1_esc):.2f} V | CH2: {abs(v2_ch2_esc-v1_ch2_esc):.2f} V")
             
         elif idx == 5:
             t1 = self.cursor_t1.value()
-            v_ref = self.cursor_v1.value()
-            v_ch1 = leer_voltaje(self.curva_ch1, t1)
-            v_ch2 = leer_voltaje(self.curva_ch2, t1)
-            lbl.setText(f"T: {t1:.4f}s (CH1: {v_ch1:.2f}V | CH2: {v_ch2:.2f}V) | L1: {v_ref:.2f} V")
+            v_ref_ch1 = self.cursor_v1.value() * v_div_ch1
+            v_ref_ch2 = self.cursor_v1.value() * v_div_ch2
+            
+            v_ch1 = leer_voltaje(self.curva_ch1, t1, v_div_ch1)
+            v_ch2 = leer_voltaje(self.curva_ch2, t1, v_div_ch2)
+            
+            lbl.setText(f"T: {t1:.4f}s (CH1: {v_ch1:.2f}V | CH2: {v_ch2:.2f}V) || L1 ► CH1: {v_ref_ch1:.2f} V | CH2: {v_ref_ch2:.2f} V")
             
         elif idx == 6:
             dt = abs(self.cursor_t2.value() - self.cursor_t1.value())
-            dv = abs(self.cursor_v2.value() - self.cursor_v1.value())
             freq = f"{1/dt:.1f}Hz" if dt > 0 else "—"
-            lbl.setText(f"\u0394T: {dt:.4f}s ({freq}) | \u0394L: {dv:.2f} V")
+            
+            dv_ch1 = abs((self.cursor_v2.value() * v_div_ch1) - (self.cursor_v1.value() * v_div_ch1))
+            dv_ch2 = abs((self.cursor_v2.value() * v_div_ch2) - (self.cursor_v1.value() * v_div_ch2))
+            
+            lbl.setText(f"\u0394T: {dt:.4f}s ({freq}) | \u0394L ► CH1: {dv_ch1:.2f} V | CH2: {dv_ch2:.2f} V")
 
     def _sub(self, t, y, max_pts=MAX_PUNTOS_DISPLAY):
         if len(t) <= max_pts: return t, y

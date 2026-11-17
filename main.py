@@ -112,6 +112,8 @@ class DialogoLogin(QDialog):
 
 def elegir_version():
     app = QApplication(sys.argv)
+
+    app.setApplicationName("ControlDAQ C3")
     
     # Aplicar el tema oscuro global de qdarktheme con el color de acento
     try:
@@ -121,7 +123,7 @@ def elegir_version():
     
     msg = QMessageBox()
     msg.setWindowTitle("Selector de Perfil - SAD")
-    msg.setText("¿Qué versión del osciloscopio desea iniciar?")
+    msg.setText("¿Qué versión del programa desea iniciar?")
     msg.setIcon(QMessageBox.Icon.Question)
     
     btn_estudiante = msg.addButton("Modo Estudiante", QMessageBox.ButtonRole.ActionRole)
