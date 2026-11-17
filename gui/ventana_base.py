@@ -13,28 +13,19 @@ from gui.componentes import PanelConexion, PanelAjustes, PanelHerramientas
 from gui.ventana_calibracion import VentanaCalibracion
 
 class ViewBoxCentro(pg.ViewBox):
-    """Fuerza el zoom de la rueda del ratón hacia el centro absoluto de la gráfica,
-       ignorando la posición del puntero para evitar desplazamientos (paneo)."""
     def wheelEvent(self, ev, axis=None):
-        # Solución para PyQt6: Usar ev.delta() y ev.accept() directamente
         try:
-            # Algunas versiones de pyqtgraph mapean delta directamente al evento
             delta = ev.delta()
         except AttributeError:
-            # Fallback seguro por si cambia el enrutamiento del evento
             delta = 0 
             
         if delta == 0:
             return
         
-        # Factor de escala estándar (sensibilidad del zoom)
         factor = 1.02 ** (-delta / 120.0)
-        
-        # Respeta los permisos activados por tus checkboxes de interfaz (X o Y)
         sx = factor if self.state['mouseEnabled'][0] else 1.0
         sy = factor if self.state['mouseEnabled'][1] else 1.0
         
-        # Ejecutar el zoom anclado estrictamente al centro geométrico de la vista actual
         self.scaleBy(x=sx, y=sy, center=self.viewRect().center())
         ev.accept()
 
@@ -73,9 +64,9 @@ class OsciloscopioBase(QMainWindow):
         tab_config = QWidget()
         layout_config = QVBoxLayout(tab_config)
         self.p_conexion = PanelConexion(self.conectar_desconectar, self.actualizar_puertos)
-        self.p_ajustes = PanelAjustes(self.cambiar_rango, self.cambiar_canales, 
-                                      self.cambiar_tiempo, self.alternar_inversion_ch1, 
-                                      self.alternar_inversion_ch2)
+        self.p_ajustes = PanelAjustes(self.cambiar_rango_ch1, self.cambiar_rango_ch2, 
+                                      self.cambiar_canales, self.cambiar_tiempo, 
+                                      self.alternar_inversion_ch1, self.alternar_inversion_ch2)
         layout_config.addWidget(self.p_conexion)
         layout_config.addWidget(self.p_ajustes)
         layout_config.addStretch()
@@ -95,25 +86,36 @@ class OsciloscopioBase(QMainWindow):
         
         layout_principal.addWidget(self.tabs_lateral)
 
-        # --- ÁREA DE LA GRÁFICA ---
+        # --- ÁREA DE LA GRÁFICA (DOBLE EJE Y) ---
         layout_grafica = QVBoxLayout()
-        # ---> NUEVO: Instanciar PlotWidget inyectándole el ViewBox centrado <---
+        
         self.plot_widget = pg.PlotWidget(viewBox=ViewBoxCentro())
-        # ---> NUEVO: Ajustar los márgenes internos del PlotItem <---
-        # El orden es (izquierda, arriba, derecha, abajo). 
-        # Aumentamos el último valor para obligar a la etiqueta inferior a subir.
         plot_item = self.plot_widget.getPlotItem()
         plot_item.layout.setContentsMargins(10, 10, 10, 25)
         self.plot_widget.setLabel('bottom', 'Tiempo', units='s')
-        self.plot_widget.setLabel('left',   'Voltaje', units='V')
+        self.plot_widget.setLabel('left', 'Voltaje CH1', units='V', color='#00FFFF')
         self.plot_widget.showGrid(x=True, y=True, alpha=0.3)
-        
-        # Apagamos el zoom directo por defecto
         self.plot_widget.setMouseEnabled(x=False, y=False)
-        self.plot_widget.getPlotItem().setMenuEnabled(False)
+        plot_item.setMenuEnabled(False)
+        
+        # ViewBox Dedicado para CH2 (Eje Derecho)
+        self.vb_ch2 = pg.ViewBox()
+        plot_item.showAxis('right')
+        plot_item.scene().addItem(self.vb_ch2)
+        self.axis_right = plot_item.getAxis('right')
+        self.axis_right.linkToView(self.vb_ch2)
+        self.vb_ch2.setXLink(plot_item)
+        self.axis_right.setLabel('Voltaje CH2', units='V', color='#FF00FF')
+        
+        def sync_views():
+            self.vb_ch2.setGeometry(plot_item.vb.sceneBoundingRect())
+            self.vb_ch2.linkedViewChanged(plot_item.vb, self.vb_ch2.XAxis)
+        sync_views()
+        plot_item.vb.sigResized.connect(sync_views)
 
         self.curva_ch1 = self.plot_widget.plot(pen=pg.mkPen('#00FFFF', width=2), name="CH1", clipToView=True, skipFiniteCheck=True)
-        self.curva_ch2 = self.plot_widget.plot(pen=pg.mkPen('#FF00FF', width=2), name="CH2", clipToView=True, skipFiniteCheck=True)
+        self.curva_ch2 = pg.PlotCurveItem(pen=pg.mkPen('#FF00FF', width=2), name="CH2", clipToView=True, skipFiniteCheck=True)
+        self.vb_ch2.addItem(self.curva_ch2)
 
         self.cursor_t1 = pg.InfiniteLine(angle=90, movable=True, pen=pg.mkPen('#FFFF00', width=1.5, style=Qt.PenStyle.DashLine))
         self.cursor_t2 = pg.InfiniteLine(angle=90, movable=True, pen=pg.mkPen('#FFA500', width=1.5, style=Qt.PenStyle.DashLine))
@@ -159,13 +161,14 @@ class OsciloscopioBase(QMainWindow):
         self.p_ajustes.check_zoom_x.toggled.connect(self.actualizar_permisos_raton)
         self.p_ajustes.check_zoom_y.toggled.connect(self.actualizar_permisos_raton)
         self.p_ajustes.btn_reset_x.clicked.connect(lambda: self.cambiar_tiempo(self.p_ajustes.combo_tiempo.currentIndex()))
-        self.p_ajustes.btn_reset_y.clicked.connect(lambda: self.cambiar_rango(self.p_ajustes.combo_rango.currentIndex()))
+        self.p_ajustes.btn_reset_y.clicked.connect(self.resetear_zoom_y)
 
         self.actualizar_puertos()
         
         # Forzar valores por defecto al cargar gráfica
         self.cambiar_tiempo(self.p_ajustes.combo_tiempo.currentIndex())
-        self.cambiar_rango(self.p_ajustes.combo_rango.currentIndex())
+        self.cambiar_rango_ch1(self.p_ajustes.combo_rango_ch1.currentIndex())
+        self.cambiar_rango_ch2(self.p_ajustes.combo_rango_ch2.currentIndex())
 
     # --- MÉTODOS DE UI A CORE ---
 
@@ -173,6 +176,11 @@ class OsciloscopioBase(QMainWindow):
         zx = self.p_ajustes.check_zoom_x.isChecked()
         zy = self.p_ajustes.check_zoom_y.isChecked()
         self.plot_widget.setMouseEnabled(x=zx, y=zy)
+        self.vb_ch2.setMouseEnabled(x=zx, y=zy)
+
+    def resetear_zoom_y(self):
+        self.cambiar_rango_ch1(self.p_ajustes.combo_rango_ch1.currentIndex())
+        self.cambiar_rango_ch2(self.p_ajustes.combo_rango_ch2.currentIndex())
 
     def actualizar_puertos(self):
         self.p_conexion.combo_puertos.clear()
@@ -180,12 +188,19 @@ class OsciloscopioBase(QMainWindow):
         self.p_conexion.combo_puertos.addItems(puertos if puertos else ["Ningún puerto encontrado"])
         self.status_bar.showMessage("Lista de puertos seriales actualizada.", 3000)
 
+    def actualizar_hardware_pga(self):
+        if self.lector.ser and self.lector.ser.is_open:
+            idx1 = self.p_ajustes.combo_rango_ch1.currentIndex()
+            idx2 = self.p_ajustes.combo_rango_ch2.currentIndex()
+            # Elige el PGA más alto (índice menor de MAPA_PGA) para evitar saturación de hardware
+            comando_pga_seguro = min(MAPA_PGA[idx1], MAPA_PGA[idx2])
+            self.lector.enviar_comando(f"G:{comando_pga_seguro}\n")
+
     def conectar_desconectar(self):
         if self.lector.ser is None or not self.lector.ser.is_open:
             puerto = self.p_conexion.combo_puertos.currentText()
             if self.lector.conectar(puerto):
-                comando_pga = MAPA_PGA[self.p_ajustes.combo_rango.currentIndex()]
-                self.lector.enviar_comando(f"G:{comando_pga}\n")
+                self.actualizar_hardware_pga()
                 self.lector.enviar_comando(f"C:{self.p_ajustes.combo_canales.currentIndex()}\n")
                 self.lector.medir_tiempo_muestreo()
                 
@@ -223,36 +238,41 @@ class OsciloscopioBase(QMainWindow):
     def alternar_inversion_ch1(self, s): self.ch1_invertido = (s == Qt.CheckState.Checked.value)
     def alternar_inversion_ch2(self, s): self.ch2_invertido = (s == Qt.CheckState.Checked.value)
 
-    def cambiar_rango(self, index):
+    def cambiar_rango_ch1(self, index):
         v_div = ESCALAS_V_DIV[index]
-        v_max = v_div * 4.0 # 8 divisiones totales (4 arriba, 4 abajo)
+        v_max = v_div * 4.0
         rango_total = v_max * 2.0
-        
-        # Limits: Máximo de arrastre es v_max. Máximo zoom in es el 80% (equivalente al 125% max).
-        self.plot_widget.getViewBox().setLimits(
-            yMin=-v_max, yMax=v_max, 
-            minYRange=rango_total * 0.5, maxYRange=rango_total
-        )
+        self.plot_widget.getViewBox().setLimits(yMin=-v_max, yMax=v_max, minYRange=rango_total * 0.5, maxYRange=rango_total)
         self.plot_widget.setYRange(-v_max, v_max, padding=0)
-        
-        if self.lector.ser and self.lector.ser.is_open:
-            comando_pga = MAPA_PGA[index]
-            self.lector.enviar_comando(f"G:{comando_pga}\n")
-            
-        self.status_bar.showMessage(f"Escala vertical configurada a {v_div} V/div", 3000)
+        self.actualizar_hardware_pga()
+        self.status_bar.showMessage(f"Escala CH1 configurada a {v_div} V/div", 3000)
+
+    def cambiar_rango_ch2(self, index):
+        v_div = ESCALAS_V_DIV[index]
+        v_max = v_div * 4.0 
+        rango_total = v_max * 2.0
+        self.vb_ch2.setLimits(yMin=-v_max, yMax=v_max, minYRange=rango_total * 0.5, maxYRange=rango_total)
+        self.vb_ch2.setYRange(-v_max, v_max, padding=0)
+        self.actualizar_hardware_pga()
+        self.status_bar.showMessage(f"Escala CH2 configurada a {v_div} V/div", 3000)
 
     def cambiar_tiempo(self, index):
         t_div = ESCALAS_T_DIV[index]
-        t_max = t_div * 10.0 # 10 divisiones de pantalla
+        t_max = t_div * 10.0
         self.tiempo_pantalla_actual = t_max
         
-        # Limits: Máximo zoom in es el 80%.
+        # --- LÍMITES DE TIEMPO POSITIVOS ---
         self.plot_widget.getViewBox().setLimits(
-            xMin=-t_max, xMax=0, 
+            xMin=0, xMax=t_max, 
             minXRange=t_max * 0.5, maxXRange=t_max
         )
-        self.plot_widget.setXRange(-t_max, 0, padding=0)
+        self.plot_widget.setXRange(0, t_max, padding=0)
         self.status_bar.showMessage(f"Base de tiempo configurada a {t_div} s/div", 3000)
+        
+        # --- RE-CENTRAR CURSORES (Positivo) ---
+        ct = t_max / 2.0
+        self.cursor_t1.setPos(ct - (t_max * 0.1))
+        self.cursor_t2.setPos(ct + (t_max * 0.1))
 
     def cambiar_canales(self, i):
         self.lector.modo_canales = i
@@ -302,7 +322,8 @@ class OsciloscopioBase(QMainWindow):
             return
             
         self.p_herramientas.lbl_cursores.show()
-        ct, mg = -self.tiempo_pantalla_actual / 2.0, self.tiempo_pantalla_actual * 0.1
+        # Cursores ahora calculados de forma positiva
+        ct, mg = self.tiempo_pantalla_actual / 2.0, self.tiempo_pantalla_actual * 0.1
         
         cfg = {
             1: [(self.cursor_t1, ct)],
@@ -353,11 +374,14 @@ class OsciloscopioBase(QMainWindow):
         n_vis = min(int((self.tiempo_pantalla_actual / self.lector.tiempo_muestreo) * 1.15), MUESTRAS_MAXIMAS)
         t_rec = self.lector.extraer_ventana(self.lector.array_t_mcu, self.lector._ptr, self.lector._buf_lleno, n_vis)
         if len(t_rec) < 2: return
-        t_vis = (t_rec - t_rec[-1]) / 1_000_000.0
+        
+        # --- DESPLAZAMIENTO POSITIVO ---
+        # Asegura que el punto más nuevo se ubique en t_max, desplazando los datos antiguos hacia 0
+        t_vis = self.tiempo_pantalla_actual + ((t_rec - t_rec[-1]) / 1_000_000.0)
 
         modo = self.lector.modo_canales
-        idx_v = self.p_ajustes.combo_rango.currentIndex()
-        v_div_actual = ESCALAS_V_DIV[idx_v]
+        v_div_ch1 = ESCALAS_V_DIV[self.p_ajustes.combo_rango_ch1.currentIndex()]
+        v_div_ch2 = ESCALAS_V_DIV[self.p_ajustes.combo_rango_ch2.currentIndex()]
         
         def calcular_mediciones(y):
             if len(y) == 0: return 0, 0, 0, 0, 0
@@ -370,14 +394,13 @@ class OsciloscopioBase(QMainWindow):
             if self.ch1_invertido: y1 = -y1
             t_ds, y_ds = self._sub(t_vis, y1)
             
-            # NUEVO: Lógica condicional estricta
             if self.p_ajustes.check_promedio_ch1.isChecked():
-                y_ds_procesado = y_ds - np.mean(y_ds) # AC activo
+                y_ds_procesado = y_ds - np.mean(y_ds) 
             elif self.p_ajustes.check_offset_ch1.isChecked():
                 offset_divs = self.p_ajustes.slider_offset_ch1.value() / 100.0
-                y_ds_procesado = y_ds + (offset_divs * v_div_actual) # Offset manual activo
+                y_ds_procesado = y_ds + (offset_divs * v_div_ch1) 
             else:
-                y_ds_procesado = y_ds # Ninguno activo, onda original pura
+                y_ds_procesado = y_ds 
                 
             self.curva_ch1.setData(t_ds, y_ds_procesado)
             
@@ -392,14 +415,13 @@ class OsciloscopioBase(QMainWindow):
             if self.ch2_invertido: y2 = -y2
             t_ds, y_ds = self._sub(t_vis, y2)
             
-            # NUEVO: Lógica condicional estricta
             if self.p_ajustes.check_promedio_ch2.isChecked():
-                y_ds_procesado = y_ds - np.mean(y_ds) # AC activo
+                y_ds_procesado = y_ds - np.mean(y_ds) 
             elif self.p_ajustes.check_offset_ch2.isChecked():
                 offset_divs = self.p_ajustes.slider_offset_ch2.value() / 100.0
-                y_ds_procesado = y_ds + (offset_divs * v_div_actual) # Offset manual activo
+                y_ds_procesado = y_ds + (offset_divs * v_div_ch2) 
             else:
-                y_ds_procesado = y_ds # Ninguno activo, onda original pura
+                y_ds_procesado = y_ds 
                 
             self.curva_ch2.setData(t_ds, y_ds_procesado)
             
