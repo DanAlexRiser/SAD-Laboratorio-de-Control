@@ -342,25 +342,63 @@ class OsciloscopioBase(QMainWindow):
         self.actualizar_text_cursores()
 
     def actualizar_text_cursores(self):
-        idx = self.p_herramientas.combo_cursores.currentIndex()
-        lbl = self.p_herramientas.lbl_cursores
-        if idx == 1: lbl.setText(f"T: {self.cursor_t1.value():.4f} s")
-        elif idx == 2: lbl.setText(f"V: {self.cursor_v1.value():.2f} V")
+        idx = self.p_ajustes.combo_cursores.currentIndex()
+        lbl = self.p_ajustes.lbl_cursores
+        
+        # Función auxiliar para interpolar el valor del voltaje de una curva en un tiempo "t"
+        def leer_voltaje(curva, t_buscar):
+            x, y = curva.getData()
+            if x is None or len(x) == 0: return 0.0
+            # Evita extrapolar
+            if t_buscar <= x[0]: return y[0]
+            if t_buscar >= x[-1]: return y[-1]
+            
+            # Encuentra el índice más cercano al tiempo solicitado
+            idx_cer = np.searchsorted(x, t_buscar)
+            return y[idx_cer]
+
+        if idx == 1: 
+            t1 = self.cursor_t1.value()
+            lbl.setText(f"T: {t1:.4f} s | V_CH1: {leer_voltaje(self.curva_ch1, t1):.2f} V | V_CH2: {leer_voltaje(self.curva_ch2, t1):.2f} V")
+            
+        elif idx == 2: 
+            lbl.setText(f"V (Linea 1): {self.cursor_v1.value():.2f} V")
+            
         elif idx == 3:
             t1, t2 = self.cursor_t1.value(), self.cursor_t2.value()
             dt = abs(t2 - t1)
             freq = f"{1/dt:.1f} Hz" if dt > 0 else "—"
-            lbl.setText(f"T1:{t1:.4f}s | T2:{t2:.4f}s | \u0394T:{dt:.4f}s ({freq})")
+            
+            # Leer voltajes para el tiempo 1
+            v1_ch1 = leer_voltaje(self.curva_ch1, t1)
+            v1_ch2 = leer_voltaje(self.curva_ch2, t1)
+            
+            # Leer voltajes para el tiempo 2
+            v2_ch1 = leer_voltaje(self.curva_ch1, t2)
+            v2_ch2 = leer_voltaje(self.curva_ch2, t2)
+            
+            # Mostrar los deltas
+            dv_ch1 = abs(v2_ch1 - v1_ch1)
+            dv_ch2 = abs(v2_ch2 - v1_ch2)
+            
+            lbl.setText(f"\u0394T: {dt:.4f}s ({freq}) | \u0394V_CH1: {dv_ch1:.2f}V | \u0394V_CH2: {dv_ch2:.2f}V")
+            
         elif idx == 4:
             v1, v2 = self.cursor_v1.value(), self.cursor_v2.value()
-            lbl.setText(f"V1:{v1:.2f}V | V2:{v2:.2f}V | \u0394V:{abs(v2-v1):.2f}V")
+            lbl.setText(f"L1: {v1:.2f} V | L2: {v2:.2f} V | \u0394V: {abs(v2-v1):.2f} V")
+            
         elif idx == 5:
-            lbl.setText(f"T:{self.cursor_t1.value():.4f}s | V:{self.cursor_v1.value():.2f}V")
+            t1 = self.cursor_t1.value()
+            v_ref = self.cursor_v1.value()
+            v_ch1 = leer_voltaje(self.curva_ch1, t1)
+            v_ch2 = leer_voltaje(self.curva_ch2, t1)
+            lbl.setText(f"T: {t1:.4f}s (CH1: {v_ch1:.2f}V | CH2: {v_ch2:.2f}V) | L1: {v_ref:.2f} V")
+            
         elif idx == 6:
             dt = abs(self.cursor_t2.value() - self.cursor_t1.value())
             dv = abs(self.cursor_v2.value() - self.cursor_v1.value())
             freq = f"{1/dt:.1f}Hz" if dt > 0 else "—"
-            lbl.setText(f"\u0394T:{dt:.4f}s ({freq})  |  \u0394V:{dv:.2f}V")
+            lbl.setText(f"\u0394T: {dt:.4f}s ({freq}) | \u0394L: {dv:.2f} V")
 
     def _sub(self, t, y, max_pts=MAX_PUNTOS_DISPLAY):
         if len(t) <= max_pts: return t, y
@@ -424,11 +462,14 @@ class OsciloscopioBase(QMainWindow):
                 y_ds_procesado = y_ds 
                 
             self.curva_ch2.setData(t_ds, y_ds_procesado)
-            
             vmax, vmin, vpp, vavg, vrms = calcular_mediciones(y_ds_procesado)
             self.lbl_med_ch2.setText(f"CH2 ► Vpp: {vpp:.2f}V | Vrms: {vrms:.2f}V | Vavg: {vavg:.2f}V | Max: {vmax:.2f}V | Min: {vmin:.2f}V")
         else:
             self.lbl_med_ch2.setText("CH2: Apagado")
+            
+        # NUEVO: Refrescar la lectura de los cursores con cada nuevo cuadro de la onda
+        if self.p_ajustes.combo_cursores.currentIndex() != 0:
+            self.actualizar_text_cursores()
 
     def _actualizar_fft(self):
         modo = self.lector.modo_canales
