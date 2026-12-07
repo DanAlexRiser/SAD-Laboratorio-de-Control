@@ -12,6 +12,7 @@ from core.matematicas import calcular_fft
 from gui.componentes import PanelConexion, PanelAjustes, PanelHerramientas
 from gui.ventana_calibracion import VentanaCalibracion
 
+
 class ViewBoxCentro(pg.ViewBox):
     def wheelEvent(self, ev, axis=None):
         try:
@@ -26,8 +27,32 @@ class ViewBoxCentro(pg.ViewBox):
         sx = factor if self.state['mouseEnabled'][0] else 1.0
         sy = factor if self.state['mouseEnabled'][1] else 1.0
         
+        if sx == 1.0 and sy == 1.0:
+            ev.ignore()
+            return
+
         self.scaleBy(x=sx, y=sy, center=self.viewRect().center())
         ev.accept()
+
+
+class ViewBoxSecundario(pg.ViewBox):
+    """ViewBox de CH2: delega la rueda del ratón a CH1 y no intercepta clics ni arrastre."""
+    def __init__(self, vb_principal=None, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.vb_principal = vb_principal
+
+    def wheelEvent(self, ev, axis=None):
+        if self.vb_principal is not None:
+            self.vb_principal.wheelEvent(ev, axis)
+        else:
+            ev.ignore()
+
+    def mouseDragEvent(self, ev, axis=None):
+        ev.ignore()
+
+    def mouseClickEvent(self, ev):
+        ev.ignore()
+
 
 class OsciloscopioBase(QMainWindow):
     def __init__(self):
@@ -89,7 +114,8 @@ class OsciloscopioBase(QMainWindow):
         # --- ÁREA DE LA GRÁFICA (DOBLE EJE Y) ---
         layout_grafica = QVBoxLayout()
         
-        self.plot_widget = pg.PlotWidget(viewBox=ViewBoxCentro())
+        self.vb_ch1 = ViewBoxCentro()
+        self.plot_widget = pg.PlotWidget(viewBox=self.vb_ch1)
         plot_item = self.plot_widget.getPlotItem()
         plot_item.layout.setContentsMargins(10, 10, 10, 25)
         self.plot_widget.setLabel('bottom', 'Tiempo', units='s')
@@ -98,13 +124,15 @@ class OsciloscopioBase(QMainWindow):
         self.plot_widget.setMouseEnabled(x=False, y=False)
         plot_item.setMenuEnabled(False)
         
-        # ViewBox Dedicado para CH2 (Eje Derecho)
-        self.vb_ch2 = pg.ViewBox()
+        # ViewBox Dedicado para CH2 (Eje Derecho) vinculado a CH1
+        self.vb_ch2 = ViewBoxSecundario(self.vb_ch1)
+        self.vb_ch2.setMouseEnabled(x=False, y=False)
+        self.vb_ch2.setMenuEnabled(False)
         plot_item.showAxis('right')
         plot_item.scene().addItem(self.vb_ch2)
         self.axis_right = plot_item.getAxis('right')
         self.axis_right.linkToView(self.vb_ch2)
-        self.vb_ch2.setXLink(plot_item)
+        self.vb_ch2.setXLink(plot_item.vb)
         self.axis_right.setLabel('Voltaje CH2', units='V', color='#FF00FF')
         
         def sync_views():
@@ -112,6 +140,7 @@ class OsciloscopioBase(QMainWindow):
             self.vb_ch2.linkedViewChanged(plot_item.vb, self.vb_ch2.XAxis)
         sync_views()
         plot_item.vb.sigResized.connect(sync_views)
+        self.vb_ch1.sigYRangeChanged.connect(lambda *_: self.sincronizar_eje_y_ch2())
 
         self.curva_ch1 = self.plot_widget.plot(pen=pg.mkPen('#00FFFF', width=2), name="CH1", clipToView=True, skipFiniteCheck=True)
         self.curva_ch2 = pg.PlotCurveItem(pen=pg.mkPen('#FF00FF', width=2), name="CH2", clipToView=True, skipFiniteCheck=True)
@@ -172,11 +201,23 @@ class OsciloscopioBase(QMainWindow):
 
     # --- MÉTODOS DE UI A CORE ---
 
+    def sincronizar_eje_y_ch2(self):
+        if not hasattr(self, 'vb_ch2'):
+            return
+        v_div_ch1 = ESCALAS_V_DIV[self.p_ajustes.combo_rango_ch1.currentIndex()]
+        v_div_ch2 = ESCALAS_V_DIV[self.p_ajustes.combo_rango_ch2.currentIndex()]
+        if v_div_ch1 <= 0:
+            return
+        factor = v_div_ch2 / v_div_ch1
+        y1_min, y1_max = self.vb_ch1.viewRange()[1]
+        self.vb_ch2.setYRange(y1_min * factor, y1_max * factor, padding=0)
+
     def actualizar_permisos_raton(self):
         zx = self.p_ajustes.check_zoom_x.isChecked()
         zy = self.p_ajustes.check_zoom_y.isChecked()
         self.plot_widget.setMouseEnabled(x=zx, y=zy)
-        self.vb_ch2.setMouseEnabled(x=zx, y=zy)
+        # vb_ch2 sigue automáticamente a vb_ch1 en X (setXLink) y en Y (sigYRangeChanged)
+        self.vb_ch2.setMouseEnabled(x=False, y=False)
 
     def resetear_zoom_y(self):
         self.cambiar_rango_ch1(self.p_ajustes.combo_rango_ch1.currentIndex())
@@ -192,7 +233,6 @@ class OsciloscopioBase(QMainWindow):
         if self.lector.ser and self.lector.ser.is_open:
             idx1 = self.p_ajustes.combo_rango_ch1.currentIndex()
             idx2 = self.p_ajustes.combo_rango_ch2.currentIndex()
-            # Elige el PGA más alto (índice menor de MAPA_PGA) para evitar saturación de hardware
             comando_pga_seguro = min(MAPA_PGA[idx1], MAPA_PGA[idx2])
             self.lector.enviar_comando(f"G:{comando_pga_seguro}\n")
 
@@ -242,8 +282,9 @@ class OsciloscopioBase(QMainWindow):
         v_div = ESCALAS_V_DIV[index]
         v_max = v_div * 4.0
         rango_total = v_max * 2.0
-        self.plot_widget.getViewBox().setLimits(yMin=-v_max, yMax=v_max, minYRange=rango_total * 0.5, maxYRange=rango_total)
+        self.vb_ch1.setLimits(yMin=-v_max, yMax=v_max, minYRange=rango_total * 0.5, maxYRange=rango_total)
         self.plot_widget.setYRange(-v_max, v_max, padding=0)
+        self.sincronizar_eje_y_ch2()
         self.actualizar_hardware_pga()
         self.status_bar.showMessage(f"Escala CH1 configurada a {v_div} V/div", 3000)
 
@@ -252,7 +293,7 @@ class OsciloscopioBase(QMainWindow):
         v_max = v_div * 4.0 
         rango_total = v_max * 2.0
         self.vb_ch2.setLimits(yMin=-v_max, yMax=v_max, minYRange=rango_total * 0.5, maxYRange=rango_total)
-        self.vb_ch2.setYRange(-v_max, v_max, padding=0)
+        self.sincronizar_eje_y_ch2()
         self.actualizar_hardware_pga()
         self.status_bar.showMessage(f"Escala CH2 configurada a {v_div} V/div", 3000)
 
@@ -261,7 +302,6 @@ class OsciloscopioBase(QMainWindow):
         t_max = t_div * 10.0
         self.tiempo_pantalla_actual = t_max
         
-        # --- LÍMITES DE TIEMPO POSITIVOS ---
         self.plot_widget.getViewBox().setLimits(
             xMin=0, xMax=t_max, 
             minXRange=t_max * 0.5, maxXRange=t_max
@@ -269,7 +309,6 @@ class OsciloscopioBase(QMainWindow):
         self.plot_widget.setXRange(0, t_max, padding=0)
         self.status_bar.showMessage(f"Base de tiempo configurada a {t_div} s/div", 3000)
         
-        # --- RE-CENTRAR CURSORES (Positivo) ---
         ct = t_max / 2.0
         self.cursor_t1.setPos(ct - (t_max * 0.1))
         self.cursor_t2.setPos(ct + (t_max * 0.1))
@@ -322,7 +361,6 @@ class OsciloscopioBase(QMainWindow):
             return
             
         self.p_herramientas.lbl_cursores.show()
-        # Cursores ahora calculados de forma positiva
         ct, mg = self.tiempo_pantalla_actual / 2.0, self.tiempo_pantalla_actual * 0.1
         
         cfg = {
@@ -346,84 +384,99 @@ class OsciloscopioBase(QMainWindow):
         lbl = self.p_herramientas.lbl_cursores
         
         # --- Obtención de las escalas V/div activas ---
-        # Se extrae el valor actual seleccionado en los QComboBox individuales de cada canal
         idx_v_ch1 = self.p_ajustes.combo_rango_ch1.currentIndex()
         idx_v_ch2 = self.p_ajustes.combo_rango_ch2.currentIndex()
         v_div_ch1 = ESCALAS_V_DIV[idx_v_ch1]
         v_div_ch2 = ESCALAS_V_DIV[idx_v_ch2]
 
-        # Función auxiliar para interpolar el valor del voltaje de una curva en un tiempo "t"
-        def leer_voltaje(curva, t_buscar, v_div_canal):
+        factor_ch2 = (v_div_ch2 / v_div_ch1) if v_div_ch1 > 0 else 1.0
+
+        def leer_voltaje(curva, t_buscar):
             x, y = curva.getData()
             if x is None or len(x) == 0: return 0.0
             
-            # Evita extrapolar
             if t_buscar <= x[0]: 
                 val_crudo = y[0]
             elif t_buscar >= x[-1]: 
                 val_crudo = y[-1]
             else:
-                # Encuentra el índice más cercano al tiempo solicitado
                 idx_cer = np.searchsorted(x, t_buscar)
                 val_crudo = y[idx_cer]
                 
-            # Devuelve el valor crudo en pantalla como Voltaje (Asumiendo que los datos ya 
-            # fueron escalados en _tick, retornamos el valor interpolado directamente)
             return val_crudo
 
-        # --- Lógica de renderizado según el modo del cursor ---
+        # --- Lógica de renderizado en múltiples líneas ---
         if idx == 1: 
             t1 = self.cursor_t1.value()
-            lbl.setText(f"T: {t1:.4f} s | V_CH1: {leer_voltaje(self.curva_ch1, t1, v_div_ch1):.2f} V | V_CH2: {leer_voltaje(self.curva_ch2, t1, v_div_ch2):.2f} V")
+            v_ch1 = leer_voltaje(self.curva_ch1, t1)
+            v_ch2 = leer_voltaje(self.curva_ch2, t1)
+            lbl.setText(
+                f"T: {t1:.4f} s\n"
+                f"CH1: {v_ch1:.2f} V  |  CH2: {v_ch2:.2f} V"
+            )
             
         elif idx == 2:
-            # Multiplicamos el valor (Y) relativo a la cuadrícula por la escala V/div de cada canal
-            v1_ch1_escalado = self.cursor_v1.value() * v_div_ch1
-            v1_ch2_escalado = self.cursor_v1.value() * v_div_ch2
-            lbl.setText(f"V (Linea 1) ► CH1: {v1_ch1_escalado:.2f} V | CH2: {v1_ch2_escalado:.2f} V")
+            v1_ch1 = self.cursor_v1.value()
+            v1_ch2 = v1_ch1 * factor_ch2
+            lbl.setText(
+                f"Voltaje (Línea 1):\n"
+                f"CH1: {v1_ch1:.2f} V  |  CH2: {v1_ch2:.2f} V"
+            )
             
         elif idx == 3:
             t1, t2 = self.cursor_t1.value(), self.cursor_t2.value()
             dt = abs(t2 - t1)
             freq = f"{1/dt:.1f} Hz" if dt > 0 else "—"
             
-            v1_ch1 = leer_voltaje(self.curva_ch1, t1, v_div_ch1)
-            v1_ch2 = leer_voltaje(self.curva_ch2, t1, v_div_ch2)
-            v2_ch1 = leer_voltaje(self.curva_ch1, t2, v_div_ch1)
-            v2_ch2 = leer_voltaje(self.curva_ch2, t2, v_div_ch2)
+            v1_ch1 = leer_voltaje(self.curva_ch1, t1)
+            v1_ch2 = leer_voltaje(self.curva_ch2, t1)
+            v2_ch1 = leer_voltaje(self.curva_ch1, t2)
+            v2_ch2 = leer_voltaje(self.curva_ch2, t2)
             
             dv_ch1 = abs(v2_ch1 - v1_ch1)
             dv_ch2 = abs(v2_ch2 - v1_ch2)
-            lbl.setText(f"\u0394T: {dt:.4f}s ({freq}) | \u0394V_CH1: {dv_ch1:.2f}V | \u0394V_CH2: {dv_ch2:.2f}V")
+            lbl.setText(
+                f"\u0394T: {dt:.4f} s ({freq})\n"
+                f"\u0394V CH1: {dv_ch1:.2f} V\n"
+                f"\u0394V CH2: {dv_ch2:.2f} V"
+            )
             
         elif idx == 4:
-            # Calculamos las magnitudes escaladas de ambas líneas para ambos canales
-            v1_ch1_esc = self.cursor_v1.value() * v_div_ch1
-            v2_ch1_esc = self.cursor_v2.value() * v_div_ch1
-            
-            v1_ch2_esc = self.cursor_v1.value() * v_div_ch2
-            v2_ch2_esc = self.cursor_v2.value() * v_div_ch2
-            
-            lbl.setText(f"\u0394V ► CH1: {abs(v2_ch1_esc-v1_ch1_esc):.2f} V | CH2: {abs(v2_ch2_esc-v1_ch2_esc):.2f} V")
+            v1_ch1 = self.cursor_v1.value()
+            v2_ch1 = self.cursor_v2.value()
+            dv_ch1 = abs(v2_ch1 - v1_ch1)
+            dv_ch2 = dv_ch1 * factor_ch2
+            lbl.setText(
+                f"\u0394V (Línea 2 - Línea 1):\n"
+                f"CH1: {dv_ch1:.2f} V  |  CH2: {dv_ch2:.2f} V"
+            )
             
         elif idx == 5:
             t1 = self.cursor_t1.value()
-            v_ref_ch1 = self.cursor_v1.value() * v_div_ch1
-            v_ref_ch2 = self.cursor_v1.value() * v_div_ch2
+            v_ref_ch1 = self.cursor_v1.value()
+            v_ref_ch2 = v_ref_ch1 * factor_ch2
             
-            v_ch1 = leer_voltaje(self.curva_ch1, t1, v_div_ch1)
-            v_ch2 = leer_voltaje(self.curva_ch2, t1, v_div_ch2)
+            v_ch1 = leer_voltaje(self.curva_ch1, t1)
+            v_ch2 = leer_voltaje(self.curva_ch2, t1)
             
-            lbl.setText(f"T: {t1:.4f}s (CH1: {v_ch1:.2f}V | CH2: {v_ch2:.2f}V) || L1 ► CH1: {v_ref_ch1:.2f} V | CH2: {v_ref_ch2:.2f} V")
+            lbl.setText(
+                f"T: {t1:.4f} s\n"
+                f"Señal ► CH1: {v_ch1:.2f} V | CH2: {v_ch2:.2f} V\n"
+                f"L1 ► CH1: {v_ref_ch1:.2f} V | CH2: {v_ref_ch2:.2f} V"
+            )
             
         elif idx == 6:
             dt = abs(self.cursor_t2.value() - self.cursor_t1.value())
-            freq = f"{1/dt:.1f}Hz" if dt > 0 else "—"
+            freq = f"{1/dt:.1f} Hz" if dt > 0 else "—"
             
-            dv_ch1 = abs((self.cursor_v2.value() * v_div_ch1) - (self.cursor_v1.value() * v_div_ch1))
-            dv_ch2 = abs((self.cursor_v2.value() * v_div_ch2) - (self.cursor_v1.value() * v_div_ch2))
+            dv_ch1 = abs(self.cursor_v2.value() - self.cursor_v1.value())
+            dv_ch2 = dv_ch1 * factor_ch2
             
-            lbl.setText(f"\u0394T: {dt:.4f}s ({freq}) | \u0394L ► CH1: {dv_ch1:.2f} V | CH2: {dv_ch2:.2f} V")
+            lbl.setText(
+                f"\u0394T: {dt:.4f} s ({freq})\n"
+                f"\u0394V CH1: {dv_ch1:.2f} V\n"
+                f"\u0394V CH2: {dv_ch2:.2f} V"
+            )
 
     def _sub(self, t, y, max_pts=MAX_PUNTOS_DISPLAY):
         if len(t) <= max_pts: return t, y
@@ -438,8 +491,6 @@ class OsciloscopioBase(QMainWindow):
         t_rec = self.lector.extraer_ventana(self.lector.array_t_mcu, self.lector._ptr, self.lector._buf_lleno, n_vis)
         if len(t_rec) < 2: return
         
-        # --- DESPLAZAMIENTO POSITIVO ---
-        # Asegura que el punto más nuevo se ubique en t_max, desplazando los datos antiguos hacia 0
         t_vis = self.tiempo_pantalla_actual + ((t_rec - t_rec[-1]) / 1_000_000.0)
 
         modo = self.lector.modo_canales
@@ -492,8 +543,8 @@ class OsciloscopioBase(QMainWindow):
         else:
             self.lbl_med_ch2.setText("CH2: Apagado")
             
-        # NUEVO: Refrescar la lectura de los cursores con cada nuevo cuadro de la onda
-        if self.p_ajustes.combo_cursores.currentIndex() != 0:
+        # Refrescar la lectura de los cursores con cada nuevo cuadro de la onda
+        if self.p_herramientas.combo_cursores.currentIndex() != 0:
             self.actualizar_text_cursores()
 
     def _actualizar_fft(self):
