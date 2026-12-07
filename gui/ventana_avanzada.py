@@ -28,7 +28,7 @@ class VentanaAnalizadorCSV(QDialog):
         # --- Controles de Carga y Análisis ---
         controles_layout = QHBoxLayout()
         
-        self.btn_cargar = QPushButton("📂 Cargar Archivo CSV")
+        self.btn_cargar = QPushButton("Cargar Archivo CSV")
         self.btn_cargar.clicked.connect(self.cargar_csv)
         
         self.combo_analisis = QComboBox()
@@ -38,7 +38,7 @@ class VentanaAnalizadorCSV(QDialog):
             "3. Análisis Planta Amortiguada (1er Orden)"
         ])
         
-        self.btn_analizar = QPushButton("⚡ Ejecutar Análisis Automático")
+        self.btn_analizar = QPushButton("Ejecutar Análisis Automático")
         self.btn_analizar.clicked.connect(self.ejecutar_analisis)
         self.btn_analizar.setEnabled(False)
 
@@ -75,7 +75,7 @@ class VentanaAnalizadorCSV(QDialog):
         self.check_rango_analisis.setEnabled(False)
         self.check_rango_analisis.toggled.connect(self.alternar_rango_analisis)
 
-        self.btn_ajustar_rango = QPushButton("🎯 Ajustar a vista")
+        self.btn_ajustar_rango = QPushButton("Ajustar a vista")
         self.btn_ajustar_rango.setToolTip("Ubica los marcadores de inicio y fin dentro del zoom horizontal actual")
         self.btn_ajustar_rango.setEnabled(False)
         self.btn_ajustar_rango.clicked.connect(self.ajustar_rango_a_vista)
@@ -315,7 +315,7 @@ class VentanaAnalizadorCSV(QDialog):
         elif idx == 3:
             t1, t2 = self.cursor_t1.value(), self.cursor_t2.value()
             dt = abs(t2 - t1)
-            freq = f"{1/dt:.1f} Hz" if dt > 0 else "—"
+            freq = f"{1/dt:.3f} Hz" if dt > 0 else "—"
             self.lbl_cursores.setText(f"T1: {t1:.4f}s | T2: {t2:.4f}s | \u0394T: {dt:.4f}s ({freq})")
         elif idx == 4:
             v1, v2 = self.cursor_v1.value(), self.cursor_v2.value()
@@ -325,7 +325,7 @@ class VentanaAnalizadorCSV(QDialog):
         elif idx == 6:
             dt = abs(self.cursor_t2.value() - self.cursor_t1.value())
             dv = abs(self.cursor_v2.value() - self.cursor_v1.value())
-            freq = f"{1/dt:.1f}Hz" if dt > 0 else "—"
+            freq = f"{1/dt:.3f}Hz" if dt > 0 else "—"
             self.lbl_cursores.setText(f"\u0394T: {dt:.4f}s ({freq})  |  \u0394V: {dv:.2f}V")
 
     # --- LÓGICA DE ARCHIVOS Y ANÁLISIS ---

@@ -426,7 +426,7 @@ class OsciloscopioBase(QMainWindow):
         elif idx == 3:
             t1, t2 = self.cursor_t1.value(), self.cursor_t2.value()
             dt = abs(t2 - t1)
-            freq = f"{1/dt:.1f} Hz" if dt > 0 else "—"
+            freq = f"{1/dt:.3f} Hz" if dt > 0 else "—"
             
             v1_ch1 = leer_voltaje(self.curva_ch1, t1)
             v1_ch2 = leer_voltaje(self.curva_ch2, t1)
@@ -467,7 +467,7 @@ class OsciloscopioBase(QMainWindow):
             
         elif idx == 6:
             dt = abs(self.cursor_t2.value() - self.cursor_t1.value())
-            freq = f"{1/dt:.1f} Hz" if dt > 0 else "—"
+            freq = f"{1/dt:.3f} Hz" if dt > 0 else "—"
             
             dv_ch1 = abs(self.cursor_v2.value() - self.cursor_v1.value())
             dv_ch2 = dv_ch1 * factor_ch2
@@ -555,14 +555,14 @@ class OsciloscopioBase(QMainWindow):
         if modo in (0, 1):
             y1 = self.lector.extraer_ventana(self.lector.array_ch1, self.lector._ptr, self.lector._buf_lleno, MUESTRAS_FFT)
             f1, _ = calcular_fft(y1, dt)
-            texto_frec += f"CH1: {f1:.2f} Hz"
+            texto_frec += f"CH1: {f1:.3f} Hz"
 
         if modo in (0, 2):
             y2 = self.lector.extraer_ventana(self.lector.array_ch2, self.lector._ptr, self.lector._buf_lleno, MUESTRAS_FFT)
             f2, _ = calcular_fft(y2, dt)
             if texto_frec:
                 texto_frec += " | "
-            texto_frec += f"CH2: {f2:.2f} Hz"
+            texto_frec += f"CH2: {f2:.3f} Hz"
 
         if not texto_frec:
             texto_frec = "FFT Apagada"
