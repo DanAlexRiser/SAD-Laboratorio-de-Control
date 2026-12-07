@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt
 class VentanaCalibracion(QDialog):
     def __init__(self, lector, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("⚖️ Calibración de Voltaje")
+        self.setWindowTitle("Calibración de Voltaje")
         self.resize(350, 300)
         self.setWindowModality(Qt.WindowModality.NonModal) 
         
@@ -46,7 +46,7 @@ class VentanaCalibracion(QDialog):
         layout.addWidget(self.btn_calibrar)
         
         # Botón para Calibración de Cero (Offset)
-        self.btn_calibrar_offset = QPushButton("🎯 Calibrar Offset a 0V")
+        self.btn_calibrar_offset = QPushButton("Calibrar Offset a 0V")
         self.btn_calibrar_offset.setStyleSheet("background-color: #DAA520; color: black; font-weight: bold; padding: 8px;")
         self.btn_calibrar_offset.clicked.connect(self.ejecutar_calibracion_offset)
         layout.addWidget(self.btn_calibrar_offset)
@@ -112,7 +112,7 @@ class VentanaCalibracion(QDialog):
         except Exception as e:
             QMessageBox.warning(self, "Aviso", f"Calibrado en memoria, pero no se pudo guardar el archivo: {e}")
 
-        texto_exito = (f"✅ Ganancia aplicada con éxito.\n"
+        texto_exito = (f"Ganancia aplicada con éxito.\n"
                        f"V Medido antes: {v_promedio:.4f} V\n"
                        f"Nuevo valor de 'cal_ch{canal_idx+1}': {nueva_cal:.4f}\n"
                        f"(Puedes anotar este valor para guardarlo en tu código)")
@@ -162,7 +162,7 @@ class VentanaCalibracion(QDialog):
             QMessageBox.warning(self, "Aviso", f"Error al guardar archivo: {e}")
 
         self.lbl_resultado.setText(
-            f"✅ Offset de cero calibrado.\n"
+            f"Offset de cero calibrado.\n"
             f"Error eliminado: {v_promedio*1000:.2f} mV\n"
             f"Offset total guardado para el canal: {nuevo_offset:.2f} mV"
         )
